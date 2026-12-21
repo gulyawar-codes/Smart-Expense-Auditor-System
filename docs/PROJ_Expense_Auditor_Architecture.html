@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Expense Auditor · Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-2: #f2f1ed;
+  --border: #e2e0d8;
+  --border-mid: #cccac0;
+  --text-primary: #1a1a18;
+  --text-secondary: #4a4a45;
+  --text-tertiary: #8a8a82;
+  --blue: #378ADD;
+  --green: #1D9E75;
+  --coral: #D85A30;
+  --purple: #7F77DD;
+  --amber: #C88B10;
+}
+
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text-primary);
+  min-height: 100vh;
+  padding: 3rem 1.5rem 6rem;
+}
+
+.page { max-width: 1040px; margin: 0 auto; }
+
+.doc-header {
+  border-bottom: 1.5px solid var(--text-primary);
+  padding-bottom: 1.5rem;
+  margin-bottom: 2.5rem;
+}
+.doc-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.5rem;
+}
+.doc-header h1 {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.25;
+  margin-bottom: 0.6rem;
+}
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.meta-row .lbl { color: var(--text-tertiary); margin-right: 0.3rem; }
+.meta-row a { color: var(--text-secondary); }
+
+.toc {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 2.5rem;
+}
+.toc a {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+  padding: 8px 0;
+  border-bottom: 0.5px solid var(--border);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.toc a:hover { color: var(--text-primary); }
+.toc-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.section { margin-bottom: 3rem; }
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.5px solid var(--border);
+}
+.section-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.section-title { font-size: 16px; font-weight: 500; }
+
+.prose {
+  font-size: 14.5px;
+  color: var(--text-secondary);
+  line-height: 1.75;
+  margin-bottom: 1rem;
+}
+
+.notice {
+  background: var(--surface-2);
+  border-left: 2px solid var(--border-mid);
+  border-radius: 0 6px 6px 0;
+  padding: 0.75rem 1rem;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+  margin: 0.75rem 0 1rem;
+}
+.notice strong { color: var(--text-primary); font-weight: 500; }
+
+.diagram-wrap {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  padding: 1rem;
+  margin: 0.75rem 0 1.25rem;
+  overflow-x: auto;
+}
+.diagram-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.75rem;
+}
+.mermaid { display: flex; justify-content: center; }
+.mermaid svg { max-width: 100%; height: auto; }
+#lld .mermaid,
+#erd .mermaid { justify-content: flex-start; }
+#lld .mermaid svg,
+#erd .mermaid svg { width: auto !important; max-width: none !important; }
+
+.explain-title, .summary-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+  margin: 1.1rem 0 0.45rem;
+}
+.explain, .summary {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.75;
+}
+.summary {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+.summary ul, .explain ul {
+  margin: 0.4rem 0 0 1.15rem;
+}
+.summary li, .explain li { margin-bottom: 0.3rem; }
+
+.schema-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  margin: 0.75rem 0 1.25rem;
+}
+.schema-table th, .schema-table td {
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 12.5px;
+  vertical-align: top;
+  line-height: 1.5;
+}
+.schema-table th {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  font-weight: 400;
+  background: var(--surface-2);
+}
+.schema-table td { color: var(--text-secondary); }
+.schema-table td:first-child {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.schema-table tr:last-child td { border-bottom: none; }
+.table-name {
+  font-size: 13px;
+  font-weight: 500;
+  margin: 1.25rem 0 0.4rem;
+}
+
+.pattern-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0.75rem 0 1rem;
+}
+.pattern-card {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+}
+.pattern-card.c1 { border-top: 2px solid var(--blue); }
+.pattern-card.c2 { border-top: 2px solid var(--green); }
+.pattern-card.c3 { border-top: 2px solid var(--coral); }
+.pattern-card.c4 { border-top: 2px solid var(--purple); }
+.pattern-card.c5 { border-top: 2px solid var(--amber); }
+.pattern-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.35rem;
+}
+.pattern-name { font-size: 13px; font-weight: 500; margin-bottom: 0.3rem; }
+.pattern-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.55; }
+
+.doc-footer {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 0.5px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.doc-footer a { color: var(--text-tertiary); }
+
+@media print {
+  body { background: white; padding: 1rem; }
+}
+@media (max-width: 800px) {
+  .schema-table { display: block; overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-header">
+    <div class="doc-label">ARCHITECTURE PACK · HLD · LLD · DATA</div>
+    <h1>Smart Corporate Expense Auditor<br>Diagrams and design notes</h1>
+    <div class="meta-row">
+      <span><span class="lbl">owner</span>Kameshwaran</span>
+      <span><span class="lbl">stack</span>React · FastAPI · PostgreSQL</span>
+      <span><span class="lbl">principle</span>AI explains, rules decide</span>
+      <span><span class="lbl">updated</span>22 Dec 2026</span>
+      <span><span class="lbl">roadmap</span><a href="PROJ_Expense_Auditor_Roadmap.html">open roadmap</a></span>
+    </div>
+  </div>
+
+  <div class="notice">
+    <strong>How to read this file.</strong> Each section has a diagram, an explanation of what the diagram shows, and a short summary. The ER diagram describes business relationships. The DB diagram describes how PostgreSQL stores and enforces those relationships. Delivery tickets live in the <a href="PROJ_Expense_Auditor_Roadmap.html">project roadmap</a>.
+  </div>
+
+  <nav class="toc">
+    <a href="#hld"><span>Architectural Flow (HLD)</span><span class="toc-num">01</span></a>
+    <a href="#user-flow"><span>User Flow</span><span class="toc-num">02</span></a>
+    <a href="#lld"><span>Class Diagram (LLD — Core OOP and Patterns)</span><span class="toc-num">03</span></a>
+    <a href="#erd"><span>ER Diagram (PostgreSQL Schema)</span><span class="toc-num">04</span></a>
+    <a href="#db"><span>DB Diagram</span><span class="toc-num">05</span></a>
+  </nav>
+
+  <section class="section" id="hld">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <span class="section-title">Architectural Flow (HLD)</span>
+    </div>
+    <p class="prose">High-level path of a request: who uses the system, which layer owns which job, and where AI, OCR, rules, and the database sit.</p>
+    <div class="diagram-wrap">
+      <div class="diagram-label">HLD · LAYERED REQUEST FLOW</div>
+      <pre class="mermaid">
+flowchart TD
+  EmployeeOrManager[Employee or Manager] --> ReactUI[React Frontend]
+  ReactUI --> FastAPI[FastAPI Routers]
+  FastAPI --> AuditService[ExpenseAuditService]
+  FastAPI --> ReportService[ReportService]
+  AuditService --> OcrReader[IOcrReader]
+  OcrReader --> Tesseract[Tesseract OCR]
+  OcrReader --> ReceiptParser[IReceiptParser]
+  AuditService --> ReceiptParser
+  ReceiptParser --> GeminiOrRegex[Gemini or Regex Fallback]
+  AuditService --> PolicyEngine[PolicyEngine]
+  AuditService --> RiskScorer[RiskScorer]
+  AuditService --> StateMachine[ClaimStateMachine]
+  AuditService --> Summarizer[IAuditSummarizer]
+  Summarizer --> GeminiOrTemplate[Gemini or Template Fallback]
+  AuditService --> Repos[Repositories]
+  ReportService --> Repos
+  Repos --> Postgres[(PostgreSQL)]
+      </pre>
+    </div>
+    <div class="explain-title">EXPLANATION</div>
+    <div class="explain">
+      The React UI is the only human entry point. It calls FastAPI over HTTP and never opens a database connection. FastAPI routers stay thin: they validate input and hand work to <strong>ExpenseAuditService</strong> or <strong>ReportService</strong>.
+      <ul>
+        <li><strong>Intake.</strong> Pasted text goes straight to <code>IReceiptParser</code>. A photo or PDF first goes through <code>IOcrReader</code>, then the same parser. Gemini is the default parser; regex takes over if AI is offline or returns invalid JSON.</li>
+        <li><strong>Decision.</strong> PolicyEngine runs every registered rule. RiskScorer turns triggered rules into a 0–100 score. ClaimStateMachine moves the claim to AUTO_APPROVED or FLAGGED_FOR_AUDIT. AI never chooses the status.</li>
+        <li><strong>Explanation.</strong> IAuditSummarizer runs only when the score is above 0. The summary restates facts the rules already proved.</li>
+        <li><strong>Persistence.</strong> Repositories are the only code that talks to PostgreSQL. Claim, flags, status, and audit log commit in one transaction.</li>
+        <li><strong>Reports.</strong> ReportService reads aggregates for spend, flags, and turnaround. It does not change claim state. Export produces CSV, Excel, and PDF.</li>
+      </ul>
+    </div>
+    <div class="summary-title">SUMMARY</div>
+    <div class="summary">
+      <ul>
+        <li>Four layers: React UI, FastAPI, domain plus AI/OCR adapters, PostgreSQL.</li>
+        <li>Services depend on interfaces, so Gemini, regex, Tesseract, and templates can be swapped.</li>
+        <li>Rules decide compliance. AI reads receipts and writes short explanations.</li>
+        <li>OCR is an optional front door into the same parse-and-score pipeline as pasted text.</li>
+        <li>Analytics read the same database without rewriting the audit trail.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="user-flow">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <span class="section-title">User Flow</span>
+    </div>
+    <p class="prose">What an Employee and a Manager actually do in the app, from login through submit, review, audit history, and analytics.</p>
+    <div class="diagram-wrap">
+      <div class="diagram-label">USER FLOW · EMPLOYEE AND MANAGER</div>
+      <pre class="mermaid">
+flowchart TD
+  Start[Open app] --> Login[Login by email]
+  Login --> RoleCheck{Role}
+  RoleCheck -->|Employee| EmpHome[Employee home]
+  EmpHome --> Submit[Paste text or upload receipt]
+  Submit --> Parse[OCR if file, then parse and validate]
+  Parse --> Rules[Run policy rules]
+  Rules --> Score{Risk score}
+  Score -->|0| AutoOk[AUTO_APPROVED]
+  Score -->|above 0| Flagged[FLAGGED_FOR_AUDIT]
+  Flagged --> Summary[AI or template summary]
+  AutoOk --> OwnClaims[View own claims]
+  Summary --> OwnClaims
+  EmpHome --> OwnClaims
+  OwnClaims --> SeeFlags[See flags and summary]
+  RoleCheck -->|Manager| MgrHome[Manager home]
+  MgrHome --> FlagList[View flagged claims]
+  FlagList --> Review[Approve or reject with note]
+  Review --> Guards{Guards pass}
+  Guards -->|yes| UpdateStatus[Update status and write audit log]
+  Guards -->|no| Blocked[Block self-approval or illegal jump]
+  MgrHome --> AuditView[View claim audit log]
+  MgrHome --> Analytics[View reports and export]
+      </pre>
+    </div>
+    <div class="explain-title">EXPLANATION</div>
+    <div class="explain">
+      Login uses a seeded employee email. The API returns the person and a role derived from grade. There is no password flow in this version.
+      <ul>
+        <li><strong>Employee.</strong> Can submit a claim by pasting receipt text or uploading a photo/PDF, then view only their own claims, flags, score, and summary. Employees cannot approve claims.</li>
+        <li><strong>Submit path.</strong> The system parses and validates the receipt, saves SUBMITTED, runs all rules, scores risk, then auto-approves or flags. Flagged claims always receive a summary.</li>
+        <li><strong>Manager / Auditor.</strong> Sees the flagged queue, reads flags and the summary, then approves or rejects. A note is mandatory on every decision.</li>
+        <li><strong>Guards.</strong> A manager cannot approve their own claim. A rejected or already decided claim cannot jump to another status. REJECTED is final.</li>
+        <li><strong>Audit and analytics.</strong> Any allowed user can open a claim history of actor, note, and time. Managers can open spend and flag reports and export them.</li>
+      </ul>
+    </div>
+    <div class="summary-title">SUMMARY</div>
+    <div class="summary">
+      <ul>
+        <li>Two roles: Employee submits and tracks; Manager reviews flagged claims.</li>
+        <li>Clean claims auto-approve. Any risk score above 0 sends the claim to audit.</li>
+        <li>Review requires a note and writes an audit row in the same transaction.</li>
+        <li>Self-approval and illegal status jumps are blocked.</li>
+        <li>Managers also use analytics and export for finance visibility.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="lld">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <span class="section-title">Class Diagram (LLD — Core OOP and Patterns)</span>
+    </div>
+    <p class="prose">Low-level types that implement the HLD. Business services depend only on abstractions, which is the SOLID rule this project is built around.</p>
+    <div class="diagram-wrap">
+      <div class="diagram-label">LLD · CORE CLASSES AND INTERFACES</div>
+      <pre class="mermaid">
+classDiagram
+  class IReceiptParser {
+    &lt;&lt;interface&gt;&gt;
+    +parse()
+  }
+  class LLMReceiptParser
+  class RegexFallbackParser
+  class IOcrReader {
+    &lt;&lt;interface&gt;&gt;
+    +read()
+  }
+  class TesseractOcrReader
+  class IAuditSummarizer {
+    &lt;&lt;interface&gt;&gt;
+    +summarize()
+  }
+  class LLMAuditSummarizer
+  class TemplateSummarizer
+  class BasePolicyRule {
+    &lt;&lt;abstract&gt;&gt;
+    +code
+    +evaluate()
+  }
+  class CategoryCapRule
+  class DuplicateClaimRule
+  class SplitTransactionRule
+  class WeekendSpendRule
+  class RestrictedItemRule
+  class PolicyEngine {
+    +register()
+    +run()
+  }
+  class RiskScorer {
+    +score()
+  }
+  class ClaimStateMachine {
+    +canTransition()
+    +transition()
+  }
+  class ExpenseAuditService {
+    +submitClaim()
+    +reviewClaim()
+    +getAuditLog()
+  }
+  class ReportService {
+    +monthlySpend()
+    +topFlags()
+    +export()
+  }
+  class ExpenseRepository
+  class EmployeeRepository
+  class PolicyRepository
+  class AuditLogRepository
+  IReceiptParser <|.. LLMReceiptParser
+  IReceiptParser <|.. RegexFallbackParser
+  IOcrReader <|.. TesseractOcrReader
+  IAuditSummarizer <|.. LLMAuditSummarizer
+  IAuditSummarizer <|.. TemplateSummarizer
+  BasePolicyRule <|-- CategoryCapRule
+  BasePolicyRule <|-- DuplicateClaimRule
+  BasePolicyRule <|-- SplitTransactionRule
+  BasePolicyRule <|-- WeekendSpendRule
+  BasePolicyRule <|-- RestrictedItemRule
+  PolicyEngine o-- BasePolicyRule
+  ExpenseAuditService --> IReceiptParser
+  ExpenseAuditService --> IOcrReader
+  ExpenseAuditService --> IAuditSummarizer
+  ExpenseAuditService --> PolicyEngine
+  ExpenseAuditService --> RiskScorer
+  ExpenseAuditService --> ClaimStateMachine
+  ExpenseAuditService --> ExpenseRepository
+  ExpenseAuditService --> EmployeeRepository
+  ExpenseAuditService --> PolicyRepository
+  ExpenseAuditService --> AuditLogRepository
+  ReportService --> ExpenseRepository
+      </pre>
+    </div>
+    <div class="pattern-grid">
+      <div class="pattern-card c1">
+        <div class="pattern-label">PATTERN</div>
+        <div class="pattern-name">Strategy / rule pipeline</div>
+        <div class="pattern-desc">Each policy rule is a class. PolicyEngine runs all of them. A new rule is added without editing old rules.</div>
+      </div>
+      <div class="pattern-card c2">
+        <div class="pattern-label">PATTERN</div>
+        <div class="pattern-name">Adapter + fallback</div>
+        <div class="pattern-desc">LLM and regex share IReceiptParser. LLM and template share IAuditSummarizer. Factory picks the adapter from AI_MODE.</div>
+      </div>
+      <div class="pattern-card c3">
+        <div class="pattern-label">PATTERN</div>
+        <div class="pattern-name">State machine</div>
+        <div class="pattern-desc">ClaimStateMachine allows only the spec transitions and applies review guards before a status change.</div>
+      </div>
+      <div class="pattern-card c4">
+        <div class="pattern-label">PATTERN</div>
+        <div class="pattern-name">Repository</div>
+        <div class="pattern-desc">SQL stays in repository classes. Rules and services ask repositories for limits, duplicates, and same-day sums.</div>
+      </div>
+      <div class="pattern-card c5">
+        <div class="pattern-label">PATTERN</div>
+        <div class="pattern-name">Dependency Injection</div>
+        <div class="pattern-desc">ExpenseAuditService receives parser, OCR, summarizer, engine, scorer, state machine, and repositories through its constructor.</div>
+      </div>
+    </div>
+    <div class="explain-title">EXPLANATION</div>
+    <div class="explain">
+      <strong>ExpenseAuditService</strong> is the application orchestrator. It does not parse receipts itself, does not contain cap amounts, and does not write SQL. That split keeps each class on one job.
+      <ul>
+        <li><strong>Open/Closed.</strong> Restricted-item checks live in RestrictedItemRule. Adding a late-claim rule means a new class plus <code>engine.register()</code>.</li>
+        <li><strong>Liskov / interfaces.</strong> Any IReceiptParser can replace another. Tests inject RegexFallbackParser or a fake parser.</li>
+        <li><strong>Interface segregation.</strong> OCR, parse, and summarize are separate interfaces because they change for different reasons.</li>
+        <li><strong>Dependency inversion.</strong> The service depends on IReceiptParser, not on the Gemini SDK.</li>
+        <li><strong>State.</strong> Review and auto-decision both go through ClaimStateMachine, so the API cannot invent a shortcut status.</li>
+        <li><strong>ReportService</strong> is separate from claim decisions. Analytics stay read-only.</li>
+      </ul>
+    </div>
+    <div class="summary-title">SUMMARY</div>
+    <div class="summary">
+      <ul>
+        <li>Core OOP surface: service, engine, five rules, scorer, state machine, adapters, repositories.</li>
+        <li>Patterns: Strategy pipeline, Adapter + Fallback, State, Repository, Dependency Injection.</li>
+        <li>SOLID shows up as small classes, constructor injection, and new rules without rewriting the engine.</li>
+        <li>AI classes implement the same interfaces as offline fallbacks.</li>
+        <li>ReportService reads claims; it does not approve or flag them.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="erd">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <span class="section-title">ER Diagram (PostgreSQL Schema)</span>
+    </div>
+    <p class="prose">Conceptual model of the five spec tables, including OCR fields and audit history. This diagram answers which business objects exist and how they relate.</p>
+    <div class="diagram-wrap">
+      <div class="diagram-label">ERD · ENTITIES AND CARDINALITY</div>
+      <pre class="mermaid">
+erDiagram
+  employees ||--o{ expense_claims : submits
+  employees ||--o{ claim_audit_log : acts
+  expense_claims ||--o{ audit_flags : triggers
+  expense_claims ||--o{ claim_audit_log : tracked_by
+  employees {
+    int id PK
+    string name
+    string email
+    string grade
+    string department
+  }
+  policy_limits {
+    int id PK
+    string grade
+    string category
+    decimal max_amount
+    bool allow_weekend
+  }
+  expense_claims {
+    int id PK
+    int employee_id FK
+    string merchant
+    date expense_date
+    decimal amount
+    string currency
+    string category
+    text raw_text
+    string receipt_path
+    string receipt_hash
+    string status
+    int risk_score
+    text ai_summary
+    datetime created_at
+  }
+  audit_flags {
+    int id PK
+    int claim_id FK
+    string rule_code
+    string severity
+    text message
+    datetime created_at
+  }
+  claim_audit_log {
+    int id PK
+    int claim_id FK
+    string from_status
+    string to_status
+    int actor_id FK
+    text note
+    datetime timestamp
+  }
+      </pre>
+    </div>
+    <div class="explain-title">EXPLANATION</div>
+    <div class="explain">
+      <ul>
+        <li><strong>employees</strong> stores identity and grade. Grade drives both role (Manager vs Employee) and which policy row applies.</li>
+        <li><strong>policy_limits</strong> is configuration, not a child of a claim. CategoryCapRule and WeekendSpendRule look up the row by employee grade plus claim category. There is no foreign key from expense_claims to policy_limits, because a claim stores the facts of the spend, not a frozen copy of the policy id.</li>
+        <li><strong>expense_claims</strong> is the centre of the model. One employee submits many claims. The row keeps parsed fields, original text, optional receipt path and hash, status, score, and summary.</li>
+        <li><strong>audit_flags</strong> records each rule that fired. One claim can have many flags. Flags explain the score; they are not the approval history.</li>
+        <li><strong>claim_audit_log</strong> records every status change. One claim has many log rows. Each row points at the actor employee, including the system actor used for auto-approve or auto-flag.</li>
+        <li><strong>receipt_hash</strong> exists so the same image uploaded twice can be treated as a duplicate even when OCR text is not identical.</li>
+      </ul>
+    </div>
+    <div class="summary-title">SUMMARY</div>
+    <div class="summary">
+      <ul>
+        <li>Five tables match the spec: employees, policy_limits, expense_claims, audit_flags, claim_audit_log.</li>
+        <li>One employee submits many claims. One claim has many flags and many audit rows.</li>
+        <li>Policy limits are looked up by grade and category.</li>
+        <li>Flags explain why a claim was scored. The audit log explains who changed status and why.</li>
+        <li>OCR metadata lives on the claim so file intake stays inside the same model.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="db">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <span class="section-title">DB Diagram</span>
+    </div>
+    <p class="prose">Physical PostgreSQL design: column types, primary and foreign keys, unique constraints, indexes, and the insert-only rule for the audit log. The ER diagram shows relationships. This diagram shows how the database will enforce them.</p>
+    <div class="diagram-wrap">
+      <div class="diagram-label">DB · KEYS, UNIQUES, AND INDEXES</div>
+      <pre class="mermaid">
+flowchart LR
+  employees["employees PK id UNIQUE email"]
+  policy_limits["policy_limits PK id UNIQUE grade plus category"]
+  expense_claims["expense_claims PK id FK employee_id INDEX merchant date INDEX receipt_hash INDEX status"]
+  audit_flags["audit_flags PK id FK claim_id"]
+  claim_audit_log["claim_audit_log PK id FK claim_id FK actor_id INSERT ONLY"]
+  employees -->|employee_id| expense_claims
+  expense_claims -->|claim_id| audit_flags
+  expense_claims -->|claim_id| claim_audit_log
+  employees -->|actor_id| claim_audit_log
+  policy_limits -.->|lookup grade plus category| expense_claims
+      </pre>
+    </div>
+
+    <div class="table-name">employees</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>name</td><td>VARCHAR(120)</td><td>NOT NULL</td></tr>
+        <tr><td>email</td><td>VARCHAR(180)</td><td>NOT NULL, UNIQUE</td></tr>
+        <tr><td>grade</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in JUNIOR, SENIOR, MANAGER</td></tr>
+        <tr><td>department</td><td>VARCHAR(80)</td><td>NOT NULL</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">policy_limits</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>grade</td><td>VARCHAR(20)</td><td>NOT NULL</td></tr>
+        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in MEAL, TRAVEL, LODGING, SOFTWARE, OTHER</td></tr>
+        <tr><td>max_amount</td><td>NUMERIC(12,2)</td><td>NOT NULL, CHECK max_amount &gt;= 0</td></tr>
+        <tr><td>allow_weekend</td><td>BOOLEAN</td><td>NOT NULL</td></tr>
+        <tr><td>grade + category</td><td>—</td><td>UNIQUE (grade, category)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">expense_claims</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>employee_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>merchant</td><td>VARCHAR(160)</td><td>NOT NULL</td></tr>
+        <tr><td>expense_date</td><td>DATE</td><td>NOT NULL</td></tr>
+        <tr><td>amount</td><td>NUMERIC(12,2)</td><td>NOT NULL, CHECK amount &gt; 0</td></tr>
+        <tr><td>currency</td><td>CHAR(3)</td><td>NOT NULL, default INR</td></tr>
+        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL</td></tr>
+        <tr><td>raw_text</td><td>TEXT</td><td>NOT NULL</td></tr>
+        <tr><td>receipt_path</td><td>VARCHAR(400)</td><td>NULL when the claim was pasted text</td></tr>
+        <tr><td>receipt_hash</td><td>CHAR(64)</td><td>NULL for pasted text; INDEX for duplicate-image lookup</td></tr>
+        <tr><td>status</td><td>VARCHAR(30)</td><td>NOT NULL, INDEX, CHECK in the five claim statuses</td></tr>
+        <tr><td>risk_score</td><td>INTEGER</td><td>NOT NULL, CHECK 0 to 100</td></tr>
+        <tr><td>ai_summary</td><td>TEXT</td><td>NULL when score is 0</td></tr>
+        <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+        <tr><td>lookup index</td><td>—</td><td>INDEX (employee_id, merchant, expense_date) for duplicate and split rules</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">audit_flags</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>claim_id</td><td>INTEGER</td><td>NOT NULL, FK expense_claims(id)</td></tr>
+        <tr><td>rule_code</td><td>VARCHAR(40)</td><td>NOT NULL</td></tr>
+        <tr><td>severity</td><td>VARCHAR(10)</td><td>NOT NULL, CHECK in LOW, MEDIUM, HIGH</td></tr>
+        <tr><td>message</td><td>TEXT</td><td>NOT NULL</td></tr>
+        <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">claim_audit_log</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>claim_id</td><td>INTEGER</td><td>NOT NULL, FK expense_claims(id)</td></tr>
+        <tr><td>from_status</td><td>VARCHAR(30)</td><td>NULL on the first SUBMITTED insert</td></tr>
+        <tr><td>to_status</td><td>VARCHAR(30)</td><td>NOT NULL</td></tr>
+        <tr><td>actor_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>note</td><td>TEXT</td><td>NOT NULL on manager decisions</td></tr>
+        <tr><td>timestamp</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+        <tr><td>write policy</td><td>—</td><td>Repository allows INSERT and SELECT only. No UPDATE or DELETE.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="explain-title">EXPLANATION</div>
+    <div class="explain">
+      <ul>
+        <li>Primary keys are integer identities. Foreign keys stop a claim, flag, or log row from pointing at a missing employee or claim.</li>
+        <li>UNIQUE email makes login by email unambiguous. UNIQUE (grade, category) stops two conflicting caps for the same policy cell.</li>
+        <li>NUMERIC(12,2) stores money. TIMESTAMPTZ stores audit time with timezone.</li>
+        <li>CHECK constraints keep grade, category, status, severity, amount, and score inside the allowed sets even if a bug reaches SQL.</li>
+        <li>The composite index on employee, merchant, and date supports DuplicateClaimRule and SplitTransactionRule. The hash index supports duplicate-image detection. The status index supports the manager flagged queue.</li>
+        <li>policy_limits is drawn with a dashed lookup because it is joined in queries, not stored as a claim foreign key.</li>
+        <li>Immutability of claim_audit_log is an application rule on top of PostgreSQL: the table could technically be updated, so the repository never exposes update or delete.</li>
+      </ul>
+    </div>
+    <div class="summary-title">SUMMARY</div>
+    <div class="summary">
+      <ul>
+        <li>ER diagram = business entities and cardinality. DB diagram = PostgreSQL types, keys, indexes, and checks.</li>
+        <li>Integrity comes from PK, FK, UNIQUE, and CHECK constraints.</li>
+        <li>Query speed for fraud rules and the review queue comes from three targeted indexes.</li>
+        <li>Money is NUMERIC. Time is TIMESTAMPTZ.</li>
+        <li>Audit history is insert-only at the repository boundary.</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="doc-footer">
+    <span>SMART EXPENSE AUDITOR · ARCHITECTURE PACK</span>
+    <span><a href="PROJ_Expense_Auditor_Roadmap.html">Project roadmap</a> · Kameshwaran · 22 Dec 2026</span>
+  </div>
+
+</div>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'neutral',
+    securityLevel: 'loose',
+    flowchart: { htmlLabels: true, curve: 'basis', useMaxWidth: true },
+    class: { useMaxWidth: false },
+    er: { useMaxWidth: false }
+  });
+</script>
+</body>
+</html>

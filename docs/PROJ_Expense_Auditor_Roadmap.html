@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Expense Auditor · Project Roadmap</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-2: #f2f1ed;
+  --border: #e2e0d8;
+  --border-mid: #cccac0;
+  --text-primary: #1a1a18;
+  --text-secondary: #4a4a45;
+  --text-tertiary: #8a8a82;
+
+  --blue:   #378ADD;
+  --green:  #1D9E75;
+  --coral:  #D85A30;
+  --purple: #7F77DD;
+  --amber:  #C88B10;
+
+  --todo-bg: #f2f1ed;       --todo-text: #6a6a62;
+  --inprog-bg: #EAF0FA;     --inprog-text: #2060A8;
+  --done-bg: #E4F4ED;       --done-text: #1A7A55;
+  --blocked-bg: #FAECE7;    --blocked-text: #993C1D;
+  --mock-bg: #F5F0FF;       --mock-text: #5040AA;
+}
+
+body {
+  font-family: 'IBM Plex Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text-primary);
+  min-height: 100vh;
+  padding: 3rem 1.5rem 6rem;
+}
+
+.page { max-width: 1180px; margin: 0 auto; }
+
+.doc-header {
+  border-bottom: 1.5px solid var(--text-primary);
+  padding-bottom: 1.5rem;
+  margin-bottom: 3rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.doc-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.5rem;
+}
+.doc-header h1 {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.25;
+  margin-bottom: 0.6rem;
+}
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.meta-row .lbl { color: var(--text-tertiary); margin-right: 0.3rem; }
+.meta-row a { color: var(--text-secondary); }
+
+.progress-summary { text-align: right; }
+.progress-summary .big-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 36px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1;
+}
+.progress-summary .big-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.1em;
+  margin-top: 4px;
+}
+.progress-bar-wrap {
+  margin-top: 8px;
+  width: 160px;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  margin-left: auto;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: var(--green);
+  border-radius: 2px;
+  width: 0%;
+  transition: width 0.6s ease;
+}
+
+.section { margin-bottom: 2.5rem; }
+.section-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 0.5px solid var(--border);
+}
+.section-num {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.section-title { font-size: 14px; font-weight: 500; letter-spacing: 0.02em; }
+
+.notice {
+  background: var(--surface-2);
+  border-left: 2px solid var(--border-mid);
+  border-radius: 0 6px 6px 0;
+  padding: 0.7rem 1rem;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.65;
+  margin: 0.75rem 0;
+}
+.notice strong { color: var(--text-primary); font-weight: 500; }
+
+.prose {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.75;
+  margin-bottom: 1rem;
+}
+
+.context-grid, .mock-grid, .day-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 0.75rem;
+}
+.ctx-card, .mock-card, .day-card {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+}
+.ctx-card.c1 { border-top: 2px solid var(--blue); }
+.ctx-card.c2 { border-top: 2px solid var(--green); }
+.ctx-card.c3 { border-top: 2px solid var(--coral); }
+.ctx-card.c4 { border-top: 2px solid var(--purple); }
+.ctx-label, .day-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+  margin-bottom: 0.4rem;
+}
+.ctx-title, .day-title { font-size: 13px; font-weight: 500; margin-bottom: 0.4rem; }
+.ctx-tech {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  margin-bottom: 0.5rem;
+  line-height: 1.6;
+}
+.ctx-desc, .day-desc, .mock-how { font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; }
+.mock-tag {
+  display: inline-block;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--mock-bg);
+  color: var(--mock-text);
+  margin-bottom: 0.5rem;
+}
+.mock-what { font-size: 13px; font-weight: 500; margin-bottom: 0.3rem; }
+.mock-swap {
+  margin-top: 0.5rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+
+.adl-row {
+  display: flex;
+  gap: 0.75rem;
+  padding: 10px 0;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 13.5px;
+  align-items: flex-start;
+}
+.adl-row:last-child { border-bottom: none; }
+.adl-id {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  min-width: 52px;
+  padding-top: 2px;
+}
+.adl-body { flex: 1; }
+.adl-decision { font-weight: 500; color: var(--text-primary); font-size: 13px; }
+.adl-rationale { color: var(--text-secondary); font-size: 12.5px; margin-top: 2px; line-height: 1.55; }
+
+pre.branch-map {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+
+.rule-list, .plain-list {
+  margin: 0.5rem 0 0 1.1rem;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.plain-list li { margin-bottom: 0.25rem; }
+
+.epic-list { display: flex; flex-direction: column; gap: 12px; margin-top: 0.75rem; }
+.epic-card {
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.epic-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1.1rem;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s;
+}
+.epic-header:hover { background: var(--surface-2); }
+.epic-accent {
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.epic-meta { flex: 1; }
+.epic-week, .epic-id {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  margin-bottom: 2px;
+}
+.epic-name { font-size: 14px; font-weight: 500; }
+.epic-desc { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; }
+.epic-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+.story-count {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.epic-status-badge {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.chevron {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  transition: transform 0.2s;
+}
+.epic-card.open .chevron { transform: rotate(90deg); }
+.epic-body {
+  display: none;
+  border-top: 0.5px solid var(--border);
+}
+.epic-card.open .epic-body { display: block; }
+.dep-row {
+  padding: 0.6rem 1.1rem;
+  background: var(--surface-2);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  border-bottom: 0.5px solid var(--border);
+}
+.dep-row span { color: var(--text-secondary); }
+
+.table-scroll {
+  overflow-x: auto;
+}
+.stories-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+}
+.stories-table th {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 0.5px solid var(--border);
+  font-weight: 400;
+}
+.stories-table td {
+  padding: 10px 12px;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 13px;
+  color: var(--text-secondary);
+  vertical-align: top;
+  line-height: 1.55;
+}
+.stories-table tr:last-child td { border-bottom: none; }
+.story-id, .story-owner, .story-branch {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+}
+.story-id, .story-owner { white-space: nowrap; }
+.story-title { color: var(--text-primary); font-size: 13px; }
+.story-branch { display: block; margin-top: 4px; }
+.story-done { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+
+.tag {
+  display: inline-block;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.tag-todo     { background: var(--todo-bg);    color: var(--todo-text); }
+.tag-inprog   { background: var(--inprog-bg);  color: var(--inprog-text); }
+.tag-done     { background: var(--done-bg);    color: var(--done-text); }
+.tag-blocked  { background: var(--blocked-bg); color: var(--blocked-text); }
+.tag-mock     { background: var(--mock-bg);    color: var(--mock-text); }
+.es-todo    { background: var(--todo-bg);    color: var(--todo-text); }
+.es-inprog  { background: var(--inprog-bg);  color: var(--inprog-text); }
+.es-done    { background: var(--done-bg);    color: var(--done-text); }
+.es-blocked { background: var(--blocked-bg); color: var(--blocked-text); }
+
+.demo-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  background: var(--surface);
+  border: 0.5px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.demo-table th, .demo-table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 0.5px solid var(--border);
+  font-size: 13px;
+  vertical-align: top;
+  line-height: 1.5;
+}
+.demo-table th {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+.demo-table td { color: var(--text-secondary); }
+.demo-table tr:last-child td { border-bottom: none; }
+
+.doc-footer {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 0.5px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.doc-footer a { color: var(--text-tertiary); }
+
+@media print {
+  body { background: white; padding: 1rem; }
+  .epic-body { display: block !important; }
+  .epic-header { cursor: default; }
+  .chevron { display: none; }
+}
+@media (max-width: 800px) {
+  .stories-table, .demo-table { display: block; overflow-x: auto; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-header">
+    <div class="header-left">
+      <div class="doc-label">PROJECT ROADMAP · LIVING DOCUMENT</div>
+      <h1>Smart Corporate Expense Auditor<br>Fraud Policy Engine</h1>
+      <div class="meta-row">
+        <span><span class="lbl">owner</span>Kameshwaran</span>
+        <span><span class="lbl">team</span>You + AI</span>
+        <span><span class="lbl">duration</span>7 days · AI-assisted</span>
+        <span><span class="lbl">tickets</span>PROJ</span>
+        <span><span class="lbl">updated</span>22 Dec 2026</span>
+        <span><span class="lbl">architecture</span><a href="PROJ_Expense_Auditor_Architecture.html">open diagrams</a></span>
+      </div>
+    </div>
+    <div class="progress-summary">
+      <div class="big-num" id="pct">0%</div>
+      <div class="big-label">STORIES DONE</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="pbar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">00</span>
+      <span class="section-title">How to use this file</span>
+    </div>
+    <div class="notice">
+      <strong>This is your project brain.</strong> Keep it updated as work progresses. When resuming work or starting a new session, share sections 01–06 and the current epic. Story statuses are the single source of truth — change the tag class in this file from <span class="tag tag-todo">todo</span> to <span class="tag tag-inprog">in-progress</span>, <span class="tag tag-done">done</span>, or <span class="tag tag-blocked">blocked</span>.
+    </div>
+    <div class="notice" style="margin-top:0.5rem;">
+      <strong>Build principle:</strong> AI explains, rules decide. AI parses receipts and writes summaries. Approve / flag decisions come from testable Python rules. Follow <em>docs/git-branching-strategy.md</em> for every ticket. Diagrams and schema live in <a href="PROJ_Expense_Auditor_Architecture.html">PROJ_Expense_Auditor_Architecture.html</a>.
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <span class="section-title">System context</span>
+    </div>
+    <p class="prose">
+      A web app that checks employee expense claims quickly and fairly. Employees paste receipt text or upload a photo/PDF. The backend extracts structured data, runs grade-based policy and fraud rules, scores risk, auto-approves clean claims, and sends suspicious claims to a manager. Every status change is written to an insert-only audit log. Finance can view spend trends and export evidence.
+    </p>
+    <div class="context-grid">
+      <div class="ctx-card c1">
+        <div class="ctx-label">LAYER 01 · UI</div>
+        <div class="ctx-title">React Frontend</div>
+        <div class="ctx-tech">React · role routes · fetch API</div>
+        <div class="ctx-desc">Email login, employee claim submit and history, manager review queue, audit trail, analytics and export. The UI never talks to PostgreSQL.</div>
+      </div>
+      <div class="ctx-card c2">
+        <div class="ctx-label">LAYER 02 · API</div>
+        <div class="ctx-title">FastAPI Backend</div>
+        <div class="ctx-tech">Python 3.11+ · FastAPI · Swagger · Pydantic</div>
+        <div class="ctx-desc">Routers call ExpenseAuditService and ReportService. Transactions wrap claim, flags, status, and audit log writes.</div>
+      </div>
+      <div class="ctx-card c3">
+        <div class="ctx-label">LAYER 03 · DOMAIN + AI</div>
+        <div class="ctx-title">Policy, Workflow, Adapters</div>
+        <div class="ctx-tech">Rule pipeline · state machine · OCR · LLM fallback</div>
+        <div class="ctx-desc">Five policy rules, 0–100 risk score, guarded claim statuses, Tesseract OCR, Gemini parsers and summarizers with offline fallbacks.</div>
+      </div>
+      <div class="ctx-card c4">
+        <div class="ctx-label">LAYER 04 · DATA</div>
+        <div class="ctx-title">PostgreSQL</div>
+        <div class="ctx-tech">SQLAlchemy · repositories · NUMERIC money</div>
+        <div class="ctx-desc">employees, policy_limits, expense_claims, audit_flags, claim_audit_log. Limits are seeded and editable in the database.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <span class="section-title">Fallback strategy · AI and OCR stay optional</span>
+    </div>
+    <div class="notice">
+      The app must keep working with no internet or API quota. <strong>AI_MODE</strong> in <code>.env</code> selects gemini, groq, ollama, or offline. Tesseract is the default OCR path. Gemini Vision is optional later.
+    </div>
+    <div class="mock-grid">
+      <div class="mock-card">
+        <div class="mock-tag">PRIMARY · AI</div>
+        <div class="mock-what">Gemini receipt parser</div>
+        <div class="mock-how">Turns messy receipt text into merchant, date, amount, currency, and category. Output is validated with Pydantic before a claim is saved.</div>
+        <div class="mock-swap">→ fallback: RegexFallbackParser on any API, JSON, or validation error</div>
+      </div>
+      <div class="mock-card">
+        <div class="mock-tag">PRIMARY · AI</div>
+        <div class="mock-what">Gemini audit summary</div>
+        <div class="mock-how">Runs only when risk score is above 0. The prompt contains facts the rules already proved. Target length is two sentences.</div>
+        <div class="mock-swap">→ fallback: TemplateSummarizer using flags, score, merchant, and amounts</div>
+      </div>
+      <div class="mock-card">
+        <div class="mock-tag">OFFLINE · OCR</div>
+        <div class="mock-what">Tesseract reader</div>
+        <div class="mock-how">Photo or PDF becomes raw text, then enters the same IReceiptParser pipeline as pasted text. File path and SHA-256 hash are stored.</div>
+        <div class="mock-swap">→ optional later: GeminiVisionOcrReader behind the same IOcrReader interface</div>
+      </div>
+      <div class="mock-card">
+        <div class="mock-tag">ALWAYS ON</div>
+        <div class="mock-what">AI_MODE=offline</div>
+        <div class="mock-how">Demo and tests can run with no API key. Regex parser plus template summary keep submit, flag, and review flows alive.</div>
+        <div class="mock-swap">→ switch: set AI_MODE=gemini and add the key when the network is available</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <span class="section-title">Architecture decision log</span>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-01</div>
+      <div class="adl-body">
+        <div class="adl-decision">Rules decide; AI only parses and summarizes</div>
+        <div class="adl-rationale">Approve, flag, and risk outcomes must be explainable and unit-testable. The LLM never sets claim status.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-02</div>
+      <div class="adl-body">
+        <div class="adl-decision">PostgreSQL + SQLAlchemy; money as NUMERIC</div>
+        <div class="adl-rationale">The spec requires a relational SQL database. NUMERIC avoids float rounding on INR amounts.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-03</div>
+      <div class="adl-body">
+        <div class="adl-decision">Policy limits live in policy_limits and are seeded</div>
+        <div class="adl-rationale">Caps and weekend flags differ by grade and category. Storing them in the database keeps rules free of hardcoded amounts.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-04</div>
+      <div class="adl-body">
+        <div class="adl-decision">Email login from seed data; no password auth this week</div>
+        <div class="adl-rationale">The spec identifies the user by employee email via POST /api/auth/login. Role comes from the employee grade.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-05</div>
+      <div class="adl-body">
+        <div class="adl-decision">OCR text feeds the same IReceiptParser as pasted text</div>
+        <div class="adl-rationale">One parse-validate-score pipeline. Upload is only an extra way to obtain raw_text.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-06</div>
+      <div class="adl-body">
+        <div class="adl-decision">SHA-256 of the uploaded file detects duplicate images</div>
+        <div class="adl-rationale">The same photo uploaded twice is a duplicate even if OCR text differs slightly. Hash is stored on the claim.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-07</div>
+      <div class="adl-body">
+        <div class="adl-decision">Claim, flags, status, and audit log write in one transaction</div>
+        <div class="adl-rationale">A claim must never show a new status without the matching log row, or flags without a score.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-08</div>
+      <div class="adl-body">
+        <div class="adl-decision">claim_audit_log is insert-only</div>
+        <div class="adl-rationale">The repository exposes add and list. Update and delete are omitted so history stays tamper-evident.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-09</div>
+      <div class="adl-body">
+        <div class="adl-decision">Analytics use SQL GROUP BY; export uses pandas and reportlab</div>
+        <div class="adl-rationale">Complexity Level 1 is in this week’s scope: monthly spend, top flags, CSV, Excel, PDF, and a basic React analytics page.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-10</div>
+      <div class="adl-body">
+        <div class="adl-decision">React + FastAPI is the product UI</div>
+        <div class="adl-rationale">The spec still lists Reports (CLI). This week covers reports through APIs, file export, and the React analytics page. A CLI wrapper is out of the 7-day cut.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-11</div>
+      <div class="adl-body">
+        <div class="adl-decision">Default AI provider is Gemini free tier</div>
+        <div class="adl-rationale">Groq, Ollama, and offline remain selectable through AI_MODE. OpenAI is optional and unused unless a key already exists.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-12</div>
+      <div class="adl-body">
+        <div class="adl-decision">Upgrade the previous CLI/SQLite plan to FastAPI, React, PostgreSQL, and OCR</div>
+        <div class="adl-rationale">Keep the earlier domain design: five rules, state machine, repositories, fallback AI, seed data, and demo scenarios. Replace Typer and SQLite because spec v3 requires a web stack.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <span class="section-title">Git branching map</span>
+    </div>
+    <p class="prose">Every branch needs a PROJ ticket. Work happens on task branches. Epic branches collect completed tasks. develop is the integration branch. main receives tagged releases only.</p>
+<pre class="branch-map">main                                              ← tagged releases only
+ └── develop                                      ← stable integration
+      ├── epic/PROJ-100-platform-foundation
+      │    ├── task/PROJ-101-init-project-skeleton
+      │    ├── task/PROJ-102-fastapi-scaffold
+      │    ├── task/PROJ-103-postgres-models          ← from PROJ-102
+      │    ├── task/PROJ-104-repos-and-seed           ← from PROJ-103
+      │    ├── task/PROJ-105-email-login              ← from PROJ-104
+      │    └── task/PROJ-106-react-app-shell          ← from PROJ-102, then retarget after 105
+      ├── epic/PROJ-200-intake-policy-engine
+      │    ├── task/PROJ-201-regex-parser
+      │    ├── task/PROJ-202-llm-parser-fallback      ← from PROJ-201
+      │    ├── task/PROJ-203-ocr-upload               ← from PROJ-201
+      │    ├── task/PROJ-204-submit-claim-api         ← from PROJ-202
+      │    ├── task/PROJ-205-policy-rules
+      │    ├── task/PROJ-206-risk-scoring             ← from PROJ-205
+      │    └── task/PROJ-207-audit-summary            ← from PROJ-206
+      ├── epic/PROJ-300-workflow-react-ui
+      │    ├── task/PROJ-301-claim-state-machine
+      │    ├── task/PROJ-302-review-endpoint          ← from PROJ-301
+      │    ├── task/PROJ-303-flagged-and-audit-api    ← from PROJ-302
+      │    ├── task/PROJ-304-employee-ui
+      │    └── task/PROJ-305-manager-ui               ← from PROJ-303
+      └── epic/PROJ-400-analytics-demo
+           ├── task/PROJ-401-report-aggregates
+           ├── task/PROJ-402-report-exports           ← from PROJ-401
+           ├── task/PROJ-403-analytics-page           ← from PROJ-401
+           ├── task/PROJ-404-core-tests
+           ├── task/PROJ-405-readme-demo              ← from PROJ-403
+           └── task/PROJ-406-demo-rehearsal           ← from PROJ-405</pre>
+    <ul class="rule-list">
+      <li>Never commit directly to main, develop, or an epic branch.</li>
+      <li>Task PRs squash-merge into the epic. Epic PRs regular-merge into develop.</li>
+      <li>A dependent task branches from the upstream task, PRs into that task, then retargets after upstream merges.</li>
+      <li>Commit and PR title: <code>feat: implement email login (PROJ-105)</code></li>
+      <li>Sync an epic with develop by merge, never rebase.</li>
+      <li>Solo work still uses PRs. Self-check the git-doc review list before merge.</li>
+      <li>Day 7 release: merge develop into main and tag.</li>
+    </ul>
+    <div class="notice">
+      <strong>Start sequence:</strong> create main and develop → create epic/PROJ-100-platform-foundation from develop → create task/PROJ-101-init-project-skeleton from that epic.
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <span class="section-title">Seven-day schedule · AI-assisted</span>
+    </div>
+    <div class="day-grid">
+      <div class="day-card">
+        <div class="day-label">DAY 1 · E01</div>
+        <div class="day-title">Platform foundation</div>
+        <div class="day-desc">Repo, FastAPI, PostgreSQL, seed data, email login, React shell. Done when a seeded user can log in.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 2 · E02</div>
+        <div class="day-title">Intake and parsing</div>
+        <div class="day-desc">Regex parser, LLM fallback, OCR upload, claim submit API. Done when text and file claims save as SUBMITTED.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 3 · E02</div>
+        <div class="day-title">Policy engine</div>
+        <div class="day-desc">Five rules, risk score, auto-approve vs flag, AI or template summary. Done when rule tests are green.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 4 · E03</div>
+        <div class="day-title">Workflow and audit</div>
+        <div class="day-desc">State machine, review API, flagged list, audit log. Done when illegal jumps and self-approval are blocked.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 5 · E03</div>
+        <div class="day-title">React screens</div>
+        <div class="day-desc">Employee submit/history and manager review/audit UI. Done when both roles can finish their flows in the browser.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 6 · E04</div>
+        <div class="day-title">Analytics and export</div>
+        <div class="day-desc">Report APIs, CSV, Excel, PDF, analytics page. If the day slips, keep JSON reports and CSV first.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">DAY 7 · E04</div>
+        <div class="day-title">Harden, document, demo</div>
+        <div class="day-desc">pytest, README, offline path, demo rehearsal, merge to develop, tag main.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <span class="section-title">What changed from the previous plan</span>
+    </div>
+    <p class="prose">The earlier build strategy was a 3-week Typer CLI on SQLite, with pasted text and FastAPI as a bonus. Spec v3 requires FastAPI, React, PostgreSQL, OCR upload, database policy config, and a one-week AI-assisted finish. Complexity Level 1 analytics and export are required this week. Carry forward the rule engine, state machine, repository pattern, Gemini-plus-fallback design, seed data, and the demo script.</p>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">07</span>
+      <span class="section-title">Epics and stories</span>
+    </div>
+    <div class="notice">Click an epic to expand its stories. Update story statuses directly in this file as work progresses. Owner for every story is You + AI.</div>
+
+    <div class="epic-list">
+
+      <div class="epic-card" id="epic-E01">
+        <div class="epic-header" onclick="toggleEpic('E01')">
+          <div class="epic-accent" style="background:var(--coral)"></div>
+          <div class="epic-meta">
+            <div class="epic-week">DAY 1</div>
+            <div class="epic-id">E01 · PROJ-100 · epic/PROJ-100-platform-foundation</div>
+            <div class="epic-name">Platform Foundation</div>
+            <div class="epic-desc">Project skeleton, FastAPI, PostgreSQL schema, repositories, seed data, email login, React shell.</div>
+          </div>
+          <div class="epic-right">
+            <span class="story-count" id="sc-E01">0/0 done</span>
+            <span class="epic-status-badge tag es-todo" id="es-E01">todo</span>
+            <span class="chevron">▶</span>
+          </div>
+        </div>
+        <div class="epic-body" id="eb-E01">
+          <div class="dep-row">depends on: <span>nothing — start here</span></div>
+          <div class="table-scroll"><table class="stories-table">
+            <thead>
+              <tr><th>ID</th><th>Story</th><th>Done when</th><th>Owner</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="story-id">PROJ-101</td>
+                <td class="story-title">Init repo, backend and frontend folders, venv, requirements, env example, gitignore, README stub<span class="story-branch">task/PROJ-101-init-project-skeleton</span></td>
+                <td class="story-done">backend/ and frontend/ exist. Python 3.11+ venv installs. .env.example lists DATABASE_URL and AI_MODE. .env is gitignored. README stub is present.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-102</td>
+                <td class="story-title">Scaffold FastAPI with CORS, health check, and Swagger<span class="story-branch">task/PROJ-102-fastapi-scaffold · depends on PROJ-101</span></td>
+                <td class="story-done">uvicorn starts the API. GET /health returns ok. /docs shows Swagger. CORS allows the React origin.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-103</td>
+                <td class="story-title">Create PostgreSQL database and SQLAlchemy models for the five tables<span class="story-branch">task/PROJ-103-postgres-models · from PROJ-102</span></td>
+                <td class="story-done">Tables employees, policy_limits, expense_claims, audit_flags, and claim_audit_log exist. Money columns are NUMERIC. App connects with DATABASE_URL.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-104</td>
+                <td class="story-title">Implement repositories and seed employees, grades, and policy limits<span class="story-branch">task/PROJ-104-repos-and-seed · from PROJ-103</span></td>
+                <td class="story-done">Seed script is repeatable. At least Junior, Senior, and Manager users exist. Limits cover MEAL, TRAVEL, LODGING, SOFTWARE, OTHER. Repositories can load an employee by email.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-105</td>
+                <td class="story-title">Implement POST /api/auth/login by employee email<span class="story-branch">task/PROJ-105-email-login · from PROJ-104</span></td>
+                <td class="story-done">Known seed email returns id, name, grade, department, and role. Unknown email returns 404. Swagger documents the contract.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-106</td>
+                <td class="story-title">Create React app shell with login, role routes, and API client<span class="story-branch">task/PROJ-106-react-app-shell · from PROJ-102, retarget after PROJ-105</span></td>
+                <td class="story-done">React app starts. Login form calls the API. Employee and Manager land on different home routes. Failed login shows an error.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="epic-card" id="epic-E02">
+        <div class="epic-header" onclick="toggleEpic('E02')">
+          <div class="epic-accent" style="background:var(--purple)"></div>
+          <div class="epic-meta">
+            <div class="epic-week">DAY 2–3</div>
+            <div class="epic-id">E02 · PROJ-200 · epic/PROJ-200-intake-policy-engine</div>
+            <div class="epic-name">Intake, Parsing, and Policy Engine</div>
+            <div class="epic-desc">Receipt parsing, OCR upload, claim submit, five fraud and policy rules, risk scoring, AI or template summary.</div>
+          </div>
+          <div class="epic-right">
+            <span class="story-count" id="sc-E02">0/0 done</span>
+            <span class="epic-status-badge tag es-todo" id="es-E02">todo</span>
+            <span class="chevron">▶</span>
+          </div>
+        </div>
+        <div class="epic-body" id="eb-E02">
+          <div class="dep-row">depends on: <span>E01 merged to develop, or at least PROJ-104 for repositories</span></div>
+          <div class="table-scroll"><table class="stories-table">
+            <thead>
+              <tr><th>ID</th><th>Story</th><th>Done when</th><th>Owner</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="story-id">PROJ-201</td>
+                <td class="story-title">Add domain schemas, IReceiptParser, and RegexFallbackParser<span class="story-branch">task/PROJ-201-regex-parser</span></td>
+                <td class="story-done">Pasted Uber sample text parses to merchant, date, amount, currency INR, and category TRAVEL. Invalid output fails Pydantic validation. Five sample receipts parse offline.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-202</td>
+                <td class="story-title">Add LLMReceiptParser and AI_MODE factory with fallback<span class="story-branch">task/PROJ-202-llm-parser-fallback · from PROJ-201</span></td>
+                <td class="story-done">AI_MODE=gemini calls the provider and validates JSON. Forced API failure or AI_MODE=offline uses the regex parser. No unhandled exception reaches the client.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-203</td>
+                <td class="story-title">Add Tesseract OCR, multipart upload, file path, and SHA-256 hash<span class="story-branch">task/PROJ-203-ocr-upload · from PROJ-201</span></td>
+                <td class="story-done">A receipt image or PDF yields raw text. The same file uploaded twice produces the same hash. Path and hash are stored on the claim.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-204</td>
+                <td class="story-title">Implement claim submit and list APIs for pasted text and file upload<span class="story-branch">task/PROJ-204-submit-claim-api · from PROJ-202</span></td>
+                <td class="story-done">POST /api/claims accepts JSON raw_text or multipart receipt_file. Claim saves as SUBMITTED. GET /api/claims?employee_id= returns that employee’s claims only.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-205</td>
+                <td class="story-title">Implement PolicyEngine and five rules with pytest<span class="story-branch">task/PROJ-205-policy-rules</span></td>
+                <td class="story-done">CategoryCap, DuplicateClaim, SplitTransaction, WeekendSpend, and RestrictedItem rules fire on fixture claims and stay silent on clean claims. A new rule can be registered without editing existing rules. pytest is green.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-206</td>
+                <td class="story-title">Implement RiskScorer and persist flags with auto-approve or audit status<span class="story-branch">task/PROJ-206-risk-scoring · from PROJ-205</span></td>
+                <td class="story-done">Weights: cap 40, duplicate 40, split 50, weekend 10, restricted 25. Score is capped at 100. Score 0 becomes AUTO_APPROVED. Score above 0 becomes FLAGGED_FOR_AUDIT. Flags are stored.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-207</td>
+                <td class="story-title">Add LLM and template audit summaries for flagged claims<span class="story-branch">task/PROJ-207-audit-summary · from PROJ-206</span></td>
+                <td class="story-done">Score 0 stores no summary. Flagged claims store a two-sentence brief from Gemini or the template. Summary uses only rule-proven facts.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="epic-card" id="epic-E03">
+        <div class="epic-header" onclick="toggleEpic('E03')">
+          <div class="epic-accent" style="background:var(--amber)"></div>
+          <div class="epic-meta">
+            <div class="epic-week">DAY 4–5</div>
+            <div class="epic-id">E03 · PROJ-300 · epic/PROJ-300-workflow-react-ui</div>
+            <div class="epic-name">Workflow, Audit Trail, and React UI</div>
+            <div class="epic-desc">Guarded status changes, manager review, immutable audit log, employee and manager screens.</div>
+          </div>
+          <div class="epic-right">
+            <span class="story-count" id="sc-E03">0/0 done</span>
+            <span class="epic-status-badge tag es-todo" id="es-E03">todo</span>
+            <span class="chevron">▶</span>
+          </div>
+        </div>
+        <div class="epic-body" id="eb-E03">
+          <div class="dep-row">depends on: <span>E02 claim pipeline and E01 React shell</span></div>
+          <div class="table-scroll"><table class="stories-table">
+            <thead>
+              <tr><th>ID</th><th>Story</th><th>Done when</th><th>Owner</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="story-id">PROJ-301</td>
+                <td class="story-title">Implement claim state machine and illegal-transition tests<span class="story-branch">task/PROJ-301-claim-state-machine</span></td>
+                <td class="story-done">Allowed: SUBMITTED to AUTO_APPROVED or FLAGGED_FOR_AUDIT; FLAGGED_FOR_AUDIT to MANAGER_APPROVED or REJECTED. REJECTED is final. pytest covers every illegal jump.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-302</td>
+                <td class="story-title">Implement PATCH /api/claims/{id}/review with guards and audit write<span class="story-branch">task/PROJ-302-review-endpoint · from PROJ-301</span></td>
+                <td class="story-done">Manager decision requires a note. Self-approval is rejected. A decided claim cannot be decided again. Status change and claim_audit_log insert commit together.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-303</td>
+                <td class="story-title">Implement flagged-claim list and claim audit-log APIs<span class="story-branch">task/PROJ-303-flagged-and-audit-api · from PROJ-302</span></td>
+                <td class="story-done">GET /api/claims?status=FLAGGED_FOR_AUDIT returns the review queue. GET /api/claims/{id}/audit-log returns actor, from/to status, note, and time in order.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-304</td>
+                <td class="story-title">Build employee UI for submit, own claims, flags, and summary<span class="story-branch">task/PROJ-304-employee-ui</span></td>
+                <td class="story-done">Employee can paste text or upload a receipt, see status, and open flags plus summary on own claims. Other employees’ claims are hidden.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-305</td>
+                <td class="story-title">Build manager UI for flagged queue, review, and audit history<span class="story-branch">task/PROJ-305-manager-ui · from PROJ-303</span></td>
+                <td class="story-done">Manager can open a flagged claim, read flags and summary, approve or reject with a note, and view the audit log. Own-claim review is blocked in the UI and API.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="epic-card" id="epic-E04">
+        <div class="epic-header" onclick="toggleEpic('E04')">
+          <div class="epic-accent" style="background:var(--green)"></div>
+          <div class="epic-meta">
+            <div class="epic-week">DAY 6–7</div>
+            <div class="epic-id">E04 · PROJ-400 · epic/PROJ-400-analytics-demo</div>
+            <div class="epic-name">Analytics, Hardening, and Demo</div>
+            <div class="epic-desc">Complexity Level 1 reports and export, React analytics page, tests, README, offline demo, release tag.</div>
+          </div>
+          <div class="epic-right">
+            <span class="story-count" id="sc-E04">0/0 done</span>
+            <span class="epic-status-badge tag es-todo" id="es-E04">todo</span>
+            <span class="chevron">▶</span>
+          </div>
+        </div>
+        <div class="epic-body" id="eb-E04">
+          <div class="dep-row">depends on: <span>E03 review flow and React manager screens</span></div>
+          <div class="table-scroll"><table class="stories-table">
+            <thead>
+              <tr><th>ID</th><th>Story</th><th>Done when</th><th>Owner</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="story-id">PROJ-401</td>
+                <td class="story-title">Implement monthly-spend and top-flags report APIs<span class="story-branch">task/PROJ-401-report-aggregates</span></td>
+                <td class="story-done">GET /api/reports/monthly-spend returns spend by department, category, and month. GET /api/reports/top-flags returns top flagged employees, most triggered rules, and approval turnaround. Queries use SQL GROUP BY.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-402</td>
+                <td class="story-title">Export reports to CSV, Excel, and PDF<span class="story-branch">task/PROJ-402-report-exports · from PROJ-401</span></td>
+                <td class="story-done">Each report downloads as CSV and Excel through pandas, and as PDF through reportlab. Files contain the same figures as the JSON APIs.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-403</td>
+                <td class="story-title">Build a basic React analytics page on the report endpoints<span class="story-branch">task/PROJ-403-analytics-page · from PROJ-401</span></td>
+                <td class="story-done">Manager can open analytics, see monthly spend and top flags, and trigger CSV, Excel, and PDF export from the page.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-404</td>
+                <td class="story-title">Add pytest coverage for rules, state machine, parser fallback, and review guards<span class="story-branch">task/PROJ-404-core-tests</span></td>
+                <td class="story-done">pytest covers all five rules, every illegal transition, regex fallback, self-approval, missing note, and AI_MODE=offline submit. Suite is green.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-405</td>
+                <td class="story-title">Write README with architecture diagram, setup, seed, and demo steps<span class="story-branch">task/PROJ-405-readme-demo · from PROJ-403</span></td>
+                <td class="story-done">README explains layers, env vars, PostgreSQL setup, seed command, AI_MODE, Swagger URL, React start, and the demo script. Architecture doc is linked.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-406</td>
+                <td class="story-title">Rehearse the end-to-end demo and tag the release<span class="story-branch">task/PROJ-406-demo-rehearsal · from PROJ-405</span></td>
+                <td class="story-done">Demo covers auto-approve, split-bill flag, reject plus blocked re-decision, offline submit, blocked self-approval, and analytics export. develop is merged to main and tagged.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">08</span>
+      <span class="section-title">Demo script and definition of done</span>
+    </div>
+    <table class="demo-table">
+      <thead>
+        <tr><th>#</th><th>Scenario</th><th>Expected result</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>Junior submits a ₹1,200 weekday travel receipt</td>
+          <td>Score 0, status AUTO_APPROVED, no summary required</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>Two ₹4,800 meals at the same restaurant on the same day, Junior meal cap ₹5,000</td>
+          <td>Second claim triggers SplitTransactionRule, FLAGGED_FOR_AUDIT, summary stored</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>Manager rejects the flagged claim with a note, then tries to approve it</td>
+          <td>Second action is blocked. Audit log shows the reject with actor, note, and time</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>Set AI_MODE=offline and submit a receipt</td>
+          <td>Regex parser and template summary run. App does not crash</td>
+        </tr>
+        <tr>
+          <td>5</td>
+          <td>Manager tries to approve their own claim</td>
+          <td>Guard blocks the action</td>
+        </tr>
+        <tr>
+          <td>6</td>
+          <td>Manager opens analytics and exports monthly spend</td>
+          <td>JSON figures match CSV, Excel, and PDF</td>
+        </tr>
+      </tbody>
+    </table>
+    <ul class="plain-list">
+      <li>All 5 rules have unit tests. State machine tests reject every illegal transition.</li>
+      <li>Demo scenarios run online and with AI_MODE=offline.</li>
+      <li>No secrets in the repo. README includes setup, diagrams, and demo steps.</li>
+      <li>You can explain: AI explains, rules decide.</li>
+      <li>Complexity Level 1 reports and export work from the analytics page.</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-num">09</span>
+      <span class="section-title">Risks and mitigations</span>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-01</div>
+      <div class="adl-body">
+        <div class="adl-decision">Tesseract setup on Windows</div>
+        <div class="adl-rationale">Install the Tesseract binary and point the OCR reader at it. Keep pasted-text submit as the always-available path.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-02</div>
+      <div class="adl-body">
+        <div class="adl-decision">Gemini quota or Wi-Fi failure during demo</div>
+        <div class="adl-rationale">Ship regex and template fallbacks first. Rehearse with AI_MODE=offline.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-03</div>
+      <div class="adl-body">
+        <div class="adl-decision">OCR quality on messy photos</div>
+        <div class="adl-rationale">Validate parsed fields with Pydantic. If OCR text is weak, the employee can paste text instead.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-04</div>
+      <div class="adl-body">
+        <div class="adl-decision">One-week scope with analytics included</div>
+        <div class="adl-rationale">Finish E01–E03 before polish. If Day 6 slips, keep report JSON and CSV; Excel, PDF, and the analytics page follow on Day 7.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-05</div>
+      <div class="adl-body">
+        <div class="adl-decision">Split-rule false positives</div>
+        <div class="adl-rationale">Define split as same employee, same merchant, same day. Normalize merchant names by trim and lowercase.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">R-06</div>
+      <div class="adl-body">
+        <div class="adl-decision">Leaked API key</div>
+        <div class="adl-rationale">Commit only .env.example. Keep .env in .gitignore.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="doc-footer">
+    <span>SMART EXPENSE AUDITOR · PROJECT ROADMAP</span>
+    <span><a href="PROJ_Expense_Auditor_Architecture.html">Architecture diagrams</a> · Kameshwaran · 22 Dec 2026</span>
+  </div>
+
+</div>
+
+<script>
+function toggleEpic(id) {
+  const card = document.getElementById('epic-' + id);
+  card.classList.toggle('open');
+}
+
+function computeProgress() {
+  const epicIds = ['E01','E02','E03','E04'];
+  let total = 0, done = 0;
+
+  epicIds.forEach(id => {
+    const rows = document.querySelectorAll('#epic-' + id + ' .stories-table tbody tr');
+    let eDone = 0, eTotal = rows.length;
+    rows.forEach(row => {
+      const tag = row.querySelector('td:last-child .tag');
+      if (tag && tag.classList.contains('tag-done')) eDone++;
+    });
+    const sc = document.getElementById('sc-' + id);
+    const es = document.getElementById('es-' + id);
+    if (sc) sc.textContent = eDone + '/' + eTotal + ' done';
+
+    if (es) {
+      es.className = 'epic-status-badge tag';
+      const hasBlocked = document.querySelectorAll('#epic-' + id + ' .tag-blocked').length > 0;
+      const hasInProg  = document.querySelectorAll('#epic-' + id + ' .tag-inprog').length > 0;
+      if (eDone === eTotal && eTotal > 0) {
+        es.classList.add('es-done'); es.textContent = 'done';
+      } else if (hasBlocked && eDone === 0 && !hasInProg) {
+        es.classList.add('es-blocked'); es.textContent = 'blocked';
+      } else if (eDone > 0 || hasInProg) {
+        es.classList.add('es-inprog'); es.textContent = 'in progress';
+      } else {
+        es.classList.add('es-todo'); es.textContent = 'todo';
+      }
+    }
+
+    total += eTotal;
+    done  += eDone;
+  });
+
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  document.getElementById('pct').textContent = pct + '%';
+  document.getElementById('pbar').style.width = pct + '%';
+}
+
+document.getElementById('epic-E01').classList.add('open');
+computeProgress();
+</script>
+</body>
+</html>
