@@ -1,0 +1,24 @@
+# Environment files (commit .env.example only)
+.env
+backend/.env
+frontend/.env
+
+# Python
+.venv/
+venv/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Uploaded receipts (keep the folder)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
