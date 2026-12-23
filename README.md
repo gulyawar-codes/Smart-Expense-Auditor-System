@@ -71,8 +71,17 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 - Health check (process only, works with DB stopped): `http://127.0.0.1:8000/health`
 - Database health check: `http://127.0.0.1:8000/health/db`
+- Login endpoint: `POST http://127.0.0.1:8000/api/auth/login`
 - Swagger UI: `http://127.0.0.1:8000/docs`
 - OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+
+Test email login against the seeded database:
+
+```powershell
+curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"e102@company.com\"}"
+curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"e201@company.com\"}"
+curl -i -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"nobody@company.com\"}"
+```
 
 If port `8000` is already in use, run temporarily with `--port 8001` (and update `VITE_API_BASE_URL` later in the frontend).
 
