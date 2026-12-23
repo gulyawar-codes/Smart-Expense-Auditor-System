@@ -33,12 +33,27 @@ Set `DATABASE_URL` in `backend/.env` using the required `postgresql+psycopg://` 
 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/expense_auditor
 ```
 
-Initialize the five tables from `backend/` (safe to run multiple times; `create_all` skips existing tables and does not alter columns):
+Initialize the five tables and seed employees and policy limits from `backend/` (both commands are safe to run multiple times; `create_all` skips existing tables and does not alter columns):
 
 ```powershell
 # from backend/, with the venv active
 python -m scripts.init_db
+python -m scripts.seed
 ```
+
+Seeded sample accounts (7 employees, 15 policy limits):
+
+| id | name | email | grade | department |
+| --- | --- | --- | --- | --- |
+| 1 | System Actor | `system@company.com` | MANAGER | SYSTEM |
+| 101 | Ananya Rao | `e101@company.com` | JUNIOR | Engineering |
+| 102 | Rahul Mehta | `e102@company.com` | JUNIOR | Sales |
+| 103 | Priya Nair | `e103@company.com` | SENIOR | Engineering |
+| 104 | Vikram Shah | `e104@company.com` | SENIOR | Finance |
+| 201 | Meera Kapoor | `e201@company.com` | MANAGER | Finance |
+| 202 | Arjun Iyer | `e202@company.com` | MANAGER | Engineering |
+
+`system@company.com` is reserved for system audit log entries.
 
 If you own a local database with leftover experimental tables and want a clean reset, drop and recreate it manually (never auto-dropped by the app):
 
