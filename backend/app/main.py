@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import models as _models  # noqa: F401
 from app.api.routers.health import router as health_router
 from app.core.config import get_settings
 
