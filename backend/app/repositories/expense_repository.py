@@ -20,7 +20,7 @@ class ExpenseRepository:
         stmt = (
             select(ExpenseClaim)
             .where(ExpenseClaim.employee_id == employee_id)
-            .order_by(ExpenseClaim.id)
+            .order_by(ExpenseClaim.created_at.desc(), ExpenseClaim.id.desc())
         )
         return list(self.session.scalars(stmt).all())
 

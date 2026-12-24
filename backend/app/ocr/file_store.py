@@ -75,11 +75,16 @@ def ingest_receipt_file(
     receipt_path = save_upload(data, suffix, target_dir)
     stored_file = resolve_upload_dir(target_dir) / Path(receipt_path).name
 
-    if suffix == ".pdf":
-        raw_text = _extract_pdf_text(data)
-    else:
-        reader = ocr_reader or TesseractOcrReader(active_settings.tesseract_cmd)
-        raw_text = reader.read(str(stored_file))
+    try:
+        if suffix == ".pdf":
+            raw_text = _extract_pdf_text(data)
+        else:
+            reader = ocr_reader or TesseractOcrReader(active_settings.tesseract_cmd)
+            raw_text = reader.read(str(stored_file))
+    except Exception:
+        if stored_file.exists():
+            stored_file.unlink()
+        raise
 
     return IngestedReceipt(
         raw_text=raw_text,
