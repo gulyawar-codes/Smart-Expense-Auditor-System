@@ -6,9 +6,48 @@ Expense claim intake and audit for employees and managers.
 
 **Principle:** AI explains, rules decide.
 
-## Setup
+## Architecture
 
-Python 3.11+ is required.
+The app has four layers:
+
+1. **React** — employee and manager screens. The UI calls FastAPI over HTTP and never opens a database connection.
+2. **FastAPI** — thin routers for login, claims, review, audit history, and reports.
+3. **Policy and AI adapters** — receipt parsing, optional OCR, the five audit rules, risk scoring, the claim state machine, and audit summaries. Rules decide status. AI only reads receipts and writes explanations.
+4. **PostgreSQL** — employees, policy limits, expense claims, audit flags, and the claim audit log.
+
+```mermaid
+flowchart TD
+  User[Employee or Manager] --> React[React UI]
+  React --> FastAPI[FastAPI]
+  FastAPI --> Adapters[Policy and AI adapters]
+  Adapters --> Postgres[(PostgreSQL)]
+  FastAPI --> Reports[Read-only reports]
+  Reports --> Postgres
+```
+
+Full design: [docs/PROJ_Expense_Auditor_Architecture.html](docs/PROJ_Expense_Auditor_Architecture.html)
+
+Roadmap and implementation plans:
+
+- [docs/PROJ_Expense_Auditor_Roadmap.html](docs/PROJ_Expense_Auditor_Roadmap.html)
+- [docs/PROJ-100_E01_Platform_Foundation_Implementation_Plan.md](docs/PROJ-100_E01_Platform_Foundation_Implementation_Plan.md)
+- [docs/PROJ-200_E02_Intake_Parsing_Policy_Engine_Implementation_Plan.md](docs/PROJ-200_E02_Intake_Parsing_Policy_Engine_Implementation_Plan.md)
+- [docs/PROJ-300_E03_Workflow_Audit_React_UI_Implementation_Plan.md](docs/PROJ-300_E03_Workflow_Audit_React_UI_Implementation_Plan.md)
+- [docs/PROJ-400_E04_Analytics_Hardening_Demo_Implementation_Plan.md](docs/PROJ-400_E04_Analytics_Hardening_Demo_Implementation_Plan.md)
+
+## Prerequisites
+
+- Python 3.11+
+- Node.js 18+
+- PostgreSQL
+- Optional: Tesseract OCR for image receipts
+- Optional: Gemini API key for `AI_MODE=gemini`
+
+Pasted receipt text always works. If Tesseract is missing, paste the receipt text instead of uploading an image.
+
+## Backend setup
+
+From the repo root:
 
 ```powershell
 cd backend
@@ -19,29 +58,57 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-## Database Setup (PostgreSQL)
+Edit `backend/.env` for your local PostgreSQL password. Do not commit `.env`.
 
-Create the database (adjust user/password for your local install):
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL URL. Use the `postgresql+psycopg://` dialect. Example: `postgresql+psycopg://postgres:postgres@localhost:5432/expense_auditor` |
+| `AI_MODE` | `offline`, `gemini`, `groq`, or `ollama`. Demo-safe default is `offline`. |
+| `GEMINI_API_KEY` | Required only when `AI_MODE=gemini`. Leave empty for offline demos. |
+| `CORS_ORIGINS` | Comma-separated React origins. Default: `http://localhost:5173,http://127.0.0.1:5173` |
+| `TESSERACT_CMD` | Full path to `tesseract.exe` when OCR is installed. |
+| `UPLOAD_DIR` | Folder for uploaded receipts. Default: `uploads` |
+
+`GEMINI_MODEL`, `API_HOST`, `API_PORT`, and `MAX_UPLOAD_MB` are also listed in `.env.example`.
+
+### AI_MODE
+
+| Value | Behavior |
+| --- | --- |
+| `offline` | Regex parser and template summaries. Use this for demos and pytest. |
+| `gemini` | Gemini parser and summarizer when `GEMINI_API_KEY` is set. Invalid or failed AI output falls back to regex and the template summary. |
+| `groq` | Not wired this week. The API uses the regex parser. |
+| `ollama` | Not wired this week. The API uses the regex parser. |
+
+Restart the API after changing `AI_MODE`.
+
+## Database setup
+
+Create the database. Adjust the user if your local install is different:
 
 ```powershell
 psql -U postgres -c "CREATE DATABASE expense_auditor;"
 ```
 
-Set `DATABASE_URL` in `backend/.env` using the required `postgresql+psycopg://` dialect:
-
-```
-DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/expense_auditor
-```
-
-Initialize the five tables and seed employees and policy limits from `backend/` (both commands are safe to run multiple times; `create_all` skips existing tables and does not alter columns):
+Set `DATABASE_URL` in `backend/.env`, then initialize tables and seed from `backend/` with the venv active:
 
 ```powershell
-# from backend/, with the venv active
 python -m scripts.init_db
 python -m scripts.seed
 ```
 
-Seeded sample accounts (7 employees, 15 policy limits):
+Both commands are safe to run more than once. `create_all` skips existing tables and does not alter columns.
+
+If you own the local database and leftover demo claims would confuse totals, reset it:
+
+```powershell
+psql -U postgres -c "DROP DATABASE IF EXISTS expense_auditor;"
+psql -U postgres -c "CREATE DATABASE expense_auditor;"
+python -m scripts.init_db
+python -m scripts.seed
+```
+
+Seeded accounts (7 employees, 15 policy limits):
 
 | id | name | email | grade | department |
 | --- | --- | --- | --- | --- |
@@ -53,77 +120,42 @@ Seeded sample accounts (7 employees, 15 policy limits):
 | 201 | Meera Kapoor | `e201@company.com` | MANAGER | Finance |
 | 202 | Arjun Iyer | `e202@company.com` | MANAGER | Engineering |
 
-`system@company.com` is reserved for system audit log entries.
+`system@company.com` is reserved for automatic audit-log entries. Demo login uses `e102@company.com` and `e201@company.com`.
 
-If you own a local database with leftover experimental tables and want a clean reset, drop and recreate it manually (never auto-dropped by the app):
+Junior meal cap is ₹5,000. Junior travel is allowed on weekends. Junior meals are not.
 
-```powershell
-psql -U postgres -c "DROP DATABASE IF EXISTS expense_auditor;"
-psql -U postgres -c "CREATE DATABASE expense_auditor;"
-```
+## Start the API
 
-Start the API from `backend/` with the venv active:
+From `backend/` with the venv active:
 
 ```powershell
-# from backend/, with the venv active
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-- Health check (process only, works with DB stopped): `http://127.0.0.1:8000/health`
-- Database health check: `http://127.0.0.1:8000/health/db`
-- Login endpoint: `POST http://127.0.0.1:8000/api/auth/login`
+- Health: `http://127.0.0.1:8000/health`
+- Database health: `http://127.0.0.1:8000/health/db`
+- Login: `POST http://127.0.0.1:8000/api/auth/login`
 - Swagger UI: `http://127.0.0.1:8000/docs`
 - OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
 
-Test email login against the seeded database:
+Test email login:
 
 ```powershell
 curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"e102@company.com\"}"
 curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"e201@company.com\"}"
-curl -i -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"nobody@company.com\"}"
 ```
 
-Submit a claim, then list, review, and read the audit log. Read APIs require `viewer_id`. Review requires a manager id, `APPROVE` or `REJECT`, and a note:
+Report APIs are manager-only and require `viewer_id`:
 
 ```powershell
-curl -X POST http://127.0.0.1:8000/api/claims -H "Content-Type: application/json" -d "{\"employee_id\":102,\"raw_text\":\"UBER TRIP #1200 - 2026-12-04 - Total INR 1,200.00\"}"
-curl "http://127.0.0.1:8000/api/claims?employee_id=102&viewer_id=102"
-curl "http://127.0.0.1:8000/api/claims?status=FLAGGED_FOR_AUDIT&viewer_id=201"
-curl "http://127.0.0.1:8000/api/claims/CLAIM_ID?viewer_id=201"
-curl -X PATCH http://127.0.0.1:8000/api/claims/CLAIM_ID/review -H "Content-Type: application/json" -d "{\"manager_id\":201,\"decision\":\"REJECT\",\"note\":\"Split bill to dodge cap\"}"
-curl "http://127.0.0.1:8000/api/claims/CLAIM_ID/audit-log?viewer_id=201"
+curl "http://127.0.0.1:8000/api/reports/monthly-spend?viewer_id=201"
+curl "http://127.0.0.1:8000/api/reports/top-flags?viewer_id=201"
+curl "http://127.0.0.1:8000/api/reports/monthly-spend/export?format=csv&viewer_id=201"
 ```
 
-Replace `CLAIM_ID` with the id returned by submit. A manager can also submit from `/manager` and then try to review that claim; the UI and API both block self-review.
+## Frontend setup
 
-Review has no row lock. Two managers deciding the same flagged claim at the same moment can race. The second request should still receive `409` after the first decision commits, but overlapping transactions are not serialized.
-
-If leftover claims from earlier rehearsals remain, identical sample receipts can flag as duplicates. Clear those rows before a demo or a full pytest run.
-
-If port `8000` is already in use, run temporarily with `--port 8001` (and update `VITE_API_BASE_URL` later in the frontend).
-
-## Receipt OCR (optional)
-
-Pasted receipt text always works. Image upload needs Tesseract OCR on Windows:
-
-1. Install Tesseract from the UB Mannheim build, or `winget install UB-Mannheim.TesseractOCR`.
-2. Set `TESSERACT_CMD` in `backend/.env`, for example:
-   ```
-   TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
-   UPLOAD_DIR=uploads
-   MAX_UPLOAD_MB=10
-   ```
-3. If Tesseract is missing, paste the receipt text instead of uploading an image. PDFs with a text layer do not need Tesseract. Scanned PDFs with no text layer should be pasted as text.
-
-Run backend tests from `backend/`:
-
-```powershell
-pytest
-```
-
-## Frontend Setup (React + Vite)
-
-Node.js 18+ is required.
+From the repo root, in a second terminal:
 
 ```powershell
 cd frontend
@@ -132,9 +164,124 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Set `VITE_API_BASE_URL` in `frontend/.env` (default `http://127.0.0.1:8000`; update it if you run the API on a different port).
+Open `http://localhost:5173`. `frontend/.env` must set:
 
-Demo login accounts:
+```
+VITE_API_BASE_URL=http://127.0.0.1:8000
+```
 
-- Employee (`/employee`): `e102@company.com`
-- Manager (`/manager`): `e201@company.com`
+Change that URL if the API is not on port 8000.
+
+- Employee home: `/employee`
+- Manager home: `/manager`
+- Manager analytics: `/manager/analytics`
+
+## Tests
+
+From `backend/` with the venv active:
+
+```powershell
+pytest
+```
+
+Database tests skip if PostgreSQL is down. Seed the database before running the full suite. Rule, state-machine, and parser tests force `AI_MODE=offline` and do not need a Gemini key.
+
+## Receipt OCR (optional)
+
+1. Install Tesseract, for example `winget install UB-Mannheim.TesseractOCR`.
+2. Set `TESSERACT_CMD` in `backend/.env`, for example `C:\Program Files\Tesseract-OCR\tesseract.exe`.
+3. Restart the API.
+
+PDFs with a text layer do not need Tesseract. Scanned PDFs with no text layer should be pasted as text.
+
+## Demo script
+
+Use a clean database if leftover claims from earlier runs would change duplicate or split results. Keep `AI_MODE=offline` for the first full pass. Paste receipt text in the UI unless you are testing OCR.
+
+Use a weekday date such as `2026-12-04` (Friday). Junior meals on a weekend also trigger the weekend rule.
+
+### Scenario 1 — weekday travel auto-approves
+
+1. Log in as `e102@company.com`.
+2. Paste:
+
+```
+UBER TRIP weekday - 2026-12-04 - Total INR 1,200.00
+```
+
+3. Expect `AUTO_APPROVED`, risk score `0`, and no summary required.
+
+### Scenario 2 — split meals flag the second claim
+
+1. Stay logged in as `e102@company.com`.
+2. Paste the first meal:
+
+```
+TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00
+```
+
+3. Expect `AUTO_APPROVED` because ₹4,800 is within the junior meal cap of ₹5,000.
+4. Paste the second meal on the same day:
+
+```
+TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00
+```
+
+5. Expect the second claim `FLAGGED_FOR_AUDIT`, `SPLIT_TRANSACTION` in the flags, and a stored summary.
+
+### Scenario 3 — reject, then blocked re-decision
+
+1. Log in as `e201@company.com`.
+2. Open the flagged Taj Cafe claim from scenario 2.
+3. Reject it with a note, for example `Split bill to dodge cap`.
+4. Try to approve the same claim.
+5. Expect the second action to be blocked. The audit log shows the reject with actor, note, and time.
+
+### Scenario 4 — offline submit
+
+1. Set `AI_MODE=offline` in `backend/.env` and restart the API.
+2. Submit another receipt, for example:
+
+```
+UBER TRIP weekday - 2026-12-03 - Total INR 1,100.00
+```
+
+3. Expect the regex parser to save the claim. If the claim flags, the template summary is stored. The app does not crash.
+
+### Scenario 5 — manager self-approval blocked
+
+1. Stay logged in as `e201@company.com`.
+2. Submit a claim that flags, for example a restricted item:
+
+```
+TAJ CAFE - 2026-12-04 - Dinner beer - Total INR 1,200.00
+```
+
+3. Try to approve that claim as manager 201.
+4. Expect the UI to block the action. The API returns `403`.
+
+### Scenario 6 — analytics export matches JSON
+
+1. Stay logged in as `e201@company.com`.
+2. Open `/manager/analytics`.
+3. Compare the monthly spend table with:
+
+```
+http://127.0.0.1:8000/api/reports/monthly-spend?viewer_id=201
+```
+
+4. Download CSV, Excel, and PDF for monthly spend.
+5. Expect the CSV figures to match the JSON `total_amount` values. Excel and PDF should show the same totals.
+
+An optional second pass can use `AI_MODE=gemini` if a key exists. The offline pass is the required demo path.
+
+## Troubleshooting
+
+| Problem | What to check |
+| --- | --- |
+| PostgreSQL is down | Start PostgreSQL, confirm `DATABASE_URL`, then open `http://127.0.0.1:8000/health/db`. |
+| CORS error in the browser | `CORS_ORIGINS` must include `http://localhost:5173` and `http://127.0.0.1:5173`. Restart the API after editing `.env`. |
+| Tesseract path | Set `TESSERACT_CMD` to the real `tesseract.exe` path, or paste receipt text instead of uploading an image. |
+| Port 8000 is in use | Start the API with `--port 8001` and set `VITE_API_BASE_URL=http://127.0.0.1:8001`. |
+| Login returns 404 | Run `python -m scripts.seed` from `backend/`. |
+| Demo totals look wrong | Leftover claims from earlier runs can change duplicate, split, and spend totals. Reset the database only if you own it, then seed again. |
