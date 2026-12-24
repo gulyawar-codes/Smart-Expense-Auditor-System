@@ -18,6 +18,10 @@ ALLOWED_MIME_TYPES = {
     "image/webp",
     "application/pdf",
 }
+GENERIC_MIME_TYPES = {
+    "application/octet-stream",
+    "binary/octet-stream",
+}
 PDF_EMPTY_TEXT_ERROR = "PDF has no extractable text; paste the receipt text instead"
 
 
@@ -148,7 +152,7 @@ def _validate_upload(
 
     if content_type:
         mime = content_type.split(";")[0].strip().lower()
-        if mime and mime not in ALLOWED_MIME_TYPES:
+        if mime and mime not in ALLOWED_MIME_TYPES and mime not in GENERIC_MIME_TYPES:
             raise ReceiptIngestError("Upload file type is not allowed")
 
 

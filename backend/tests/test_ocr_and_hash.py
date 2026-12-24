@@ -182,6 +182,22 @@ def test_jpeg_mime_with_jpg_suffix_is_accepted(tmp_path: Path) -> None:
     assert ingested.raw_text == "HOTEL TAJ"
 
 
+def test_generic_or_missing_mime_is_accepted_when_suffix_allowed(tmp_path: Path) -> None:
+    octet = ingest_receipt_file(
+        _upload("receipt.png", _png_bytes(), "application/octet-stream"),
+        upload_dir=tmp_path,
+        ocr_reader=_StubOcr("UBER TRIP"),
+    )
+    missing = ingest_receipt_file(
+        _upload("receipt.png", _png_bytes(), None),
+        upload_dir=tmp_path,
+        ocr_reader=_StubOcr("UBER TRIP"),
+    )
+
+    assert octet.raw_text == "UBER TRIP"
+    assert missing.raw_text == "UBER TRIP"
+
+
 @pytest.mark.skipif(not _tesseract_available(), reason="Tesseract is not installed")
 def test_image_ocr_returns_text_when_tesseract_installed(sample_png: Path, tmp_path: Path) -> None:
     ingested = ingest_receipt_file(
