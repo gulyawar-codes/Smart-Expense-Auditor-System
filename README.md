@@ -91,10 +91,20 @@ Run backend tests from `backend/`:
 pytest
 ```
 
-Later tickets start the UI:
+## Frontend Setup (React + Vite)
+
+Node.js 18+ is required.
 
 ```powershell
-# from frontend/
+cd frontend
+copy .env.example .env
 npm install
 npm run dev
 ```
+
+Open `http://localhost:5173`. Set `VITE_API_BASE_URL` in `frontend/.env` (default `http://127.0.0.1:8000`; update it if you run the API on a different port).
+
+Demo login accounts:
+
+- Employee (`/employee`): `e102@company.com`
+- Manager (`/manager`): `e201@company.com`
