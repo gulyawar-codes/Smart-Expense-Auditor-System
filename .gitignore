@@ -1,5 +1,7 @@
 # Environment files (commit .env.example only)
 .env
+.env.local
+.env.*.local
 backend/.env
 frontend/.env
 
@@ -8,17 +10,29 @@ frontend/.env
 venv/
 backend/.venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
 
 # Node / frontend
 node_modules/
+dist/
 frontend/dist/
+.vite/
+frontend/.vite/
 
 # Uploaded receipts (keep the folder)
 backend/uploads/*
 !backend/uploads/.gitkeep
 
-# OS
+# OS / editor
 .DS_Store
 Thumbs.db
+.idea/
+*.swp
+*~
