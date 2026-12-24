@@ -59,9 +59,7 @@ export default function EmployeeHome() {
       const created = await submitClaimText(user.id, rawText);
       setSubmitResult(created);
       await loadClaims();
-      setSelectedId(created.id);
-      setDetail(created);
-      setDetailError("");
+      await handleSelectClaim(created.id);
       return true;
     } catch (err) {
       setSubmitError(errorMessage(err));
@@ -78,9 +76,7 @@ export default function EmployeeHome() {
       const created = await submitClaimFile(user.id, file);
       setSubmitResult(created);
       await loadClaims();
-      setSelectedId(created.id);
-      setDetail(created);
-      setDetailError("");
+      await handleSelectClaim(created.id);
       return true;
     } catch (err) {
       setSubmitError(errorMessage(err));

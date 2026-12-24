@@ -71,7 +71,7 @@ class ClaimResponse(BaseModel):
                 "amount": "1850.00",
                 "currency": "INR",
                 "category": "TRAVEL",
-                "status": "SUBMITTED",
+                "status": "AUTO_APPROVED",
                 "risk_score": 0,
                 "ai_summary": None,
                 "receipt_path": None,

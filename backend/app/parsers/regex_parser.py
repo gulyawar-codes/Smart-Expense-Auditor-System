@@ -108,7 +108,7 @@ class RegexFallbackParser(IReceiptParser):
             prefix = prefix.split(" - ", 1)[0].strip()
 
         tokens = prefix.split()
-        while tokens and re.fullmatch(r"#?\d+", tokens[-1]):
+        while tokens and re.fullmatch(r"#?[A-Za-z]*\d[A-Za-z0-9]*", tokens[-1]):
             tokens.pop()
         while tokens and tokens[-1].lower().strip("-:") in TRAILING_NOISE_TOKENS:
             tokens.pop()

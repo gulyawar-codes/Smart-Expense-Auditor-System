@@ -17,10 +17,19 @@ from app.summarizers.fallback_summarizer import FallbackAuditSummarizer
 from app.summarizers.llm_summarizer import LLMAuditSummarizer
 from app.summarizers.template_summarizer import TemplateSummarizer
 from scripts.seed import seed_database
+from tests.claim_dates import unique_weekday, unique_weekend
 
-WEEKDAY_TRAVEL = "UBER TRIP #1200 - 2026-12-04 - Total INR 1,200.00"
-SATURDAY_MEAL = "TAJ CAFE - 2026-12-05 - Dinner - Total INR 1,200.00"
-TAJ_MEAL = "TAJ CAFE - 2026-11-10 - Dinner - Total INR 4,800.00"
+
+def _weekday_travel() -> str:
+    return f"UBER TRIP #1200 - {unique_weekday()} - Total INR 1,200.00"
+
+
+def _saturday_meal() -> str:
+    return f"TAJ CAFE - {unique_weekend()} - Dinner - Total INR 1,200.00"
+
+
+def _taj_meal() -> str:
+    return f"TAJ CAFE - {unique_weekday()} - Dinner - Total INR 4,800.00"
 
 
 def _postgres_is_reachable() -> bool:
@@ -116,7 +125,7 @@ def test_score_zero_does_not_call_summarizer() -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": WEEKDAY_TRAVEL},
+            json={"employee_id": 102, "raw_text": _weekday_travel()},
         )
         created_ids.append(response.json()["id"])
         assert response.json()["ai_summary"] is None
@@ -133,7 +142,7 @@ def test_flagged_offline_stores_template_summary() -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": SATURDAY_MEAL},
+            json={"employee_id": 102, "raw_text": _saturday_meal()},
         )
         body = response.json()
         created_ids.append(body["id"])
@@ -157,7 +166,7 @@ def test_fake_llm_failure_stores_template_and_keeps_flag() -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": SATURDAY_MEAL},
+            json={"employee_id": 102, "raw_text": _saturday_meal()},
         )
         body = response.json()
         created_ids.append(body["id"])
@@ -181,7 +190,7 @@ def test_fake_llm_text_is_stored() -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": SATURDAY_MEAL},
+            json={"employee_id": 102, "raw_text": _saturday_meal()},
         )
         body = response.json()
         created_ids.append(body["id"])
@@ -196,8 +205,9 @@ def test_split_demo_template_includes_merchant_and_cap() -> None:
     client = TestClient(create_app())
     created_ids: list[int] = []
     try:
-        first = client.post("/api/claims", json={"employee_id": 102, "raw_text": TAJ_MEAL})
-        second = client.post("/api/claims", json={"employee_id": 102, "raw_text": TAJ_MEAL})
+        meal_text = _taj_meal()
+        first = client.post("/api/claims", json={"employee_id": 102, "raw_text": meal_text})
+        second = client.post("/api/claims", json={"employee_id": 102, "raw_text": meal_text})
         created_ids.extend([first.json()["id"], second.json()["id"]])
         summary = second.json()["ai_summary"]
         assert "Taj Cafe" in summary

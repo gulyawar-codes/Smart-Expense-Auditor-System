@@ -83,6 +83,23 @@ curl -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/
 curl -i -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: application/json" -d "{\"email\":\"nobody@company.com\"}"
 ```
 
+Submit a claim, then list, review, and read the audit log. Read APIs require `viewer_id`. Review requires a manager id, `APPROVE` or `REJECT`, and a note:
+
+```powershell
+curl -X POST http://127.0.0.1:8000/api/claims -H "Content-Type: application/json" -d "{\"employee_id\":102,\"raw_text\":\"UBER TRIP #1200 - 2026-12-04 - Total INR 1,200.00\"}"
+curl "http://127.0.0.1:8000/api/claims?employee_id=102&viewer_id=102"
+curl "http://127.0.0.1:8000/api/claims?status=FLAGGED_FOR_AUDIT&viewer_id=201"
+curl "http://127.0.0.1:8000/api/claims/CLAIM_ID?viewer_id=201"
+curl -X PATCH http://127.0.0.1:8000/api/claims/CLAIM_ID/review -H "Content-Type: application/json" -d "{\"manager_id\":201,\"decision\":\"REJECT\",\"note\":\"Split bill to dodge cap\"}"
+curl "http://127.0.0.1:8000/api/claims/CLAIM_ID/audit-log?viewer_id=201"
+```
+
+Replace `CLAIM_ID` with the id returned by submit. A manager can also submit from `/manager` and then try to review that claim; the UI and API both block self-review.
+
+Review has no row lock. Two managers deciding the same flagged claim at the same moment can race. The second request should still receive `409` after the first decision commits, but overlapping transactions are not serialized.
+
+If leftover claims from earlier rehearsals remain, identical sample receipts can flag as duplicates. Clear those rows before a demo or a full pytest run.
+
 If port `8000` is already in use, run temporarily with `--port 8001` (and update `VITE_API_BASE_URL` later in the frontend).
 
 ## Receipt OCR (optional)

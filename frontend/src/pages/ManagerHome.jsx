@@ -7,10 +7,13 @@ import {
   getClaim,
   listFlaggedClaims,
   reviewClaim,
+  submitClaimFile,
+  submitClaimText,
 } from "../api/client";
 import { clearSession, loadSession } from "../auth/session";
 import AuditLog from "../components/AuditLog";
 import ClaimDetail from "../components/ClaimDetail";
+import ClaimSubmitForm from "../components/ClaimSubmitForm";
 import FlaggedQueue from "../components/FlaggedQueue";
 import ReviewForm from "../components/ReviewForm";
 
@@ -59,6 +62,16 @@ function reviewErrorMessage(err) {
   return "Cannot reach the API";
 }
 
+function submitErrorMessage(err) {
+  if (err instanceof ApiError) {
+    if (err.status === 0) {
+      return "Cannot reach the API";
+    }
+    return err.message || "Request failed. Try again.";
+  }
+  return "Cannot reach the API";
+}
+
 export default function ManagerHome() {
   const navigate = useNavigate();
   const user = loadSession();
@@ -70,9 +83,12 @@ export default function ManagerHome() {
   const [detailError, setDetailError] = useState("");
   const [auditError, setAuditError] = useState("");
   const [reviewError, setReviewError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [submitResult, setSubmitResult] = useState(null);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [isAuditLoading, setIsAuditLoading] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function loadQueue() {
     if (!user?.id) {
@@ -127,6 +143,44 @@ export default function ManagerHome() {
     setIsAuditLoading(false);
   }
 
+  async function handleSubmitCreated(created) {
+    setSubmitResult(created);
+    await loadQueue();
+    if (created.status === "FLAGGED_FOR_AUDIT") {
+      await loadSelectedClaim(created.id);
+    }
+  }
+
+  async function handleSubmitText(rawText) {
+    setIsSubmitting(true);
+    setSubmitError("");
+    try {
+      const created = await submitClaimText(user.id, rawText);
+      await handleSubmitCreated(created);
+      return true;
+    } catch (err) {
+      setSubmitError(submitErrorMessage(err));
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleSubmitFile(file) {
+    setIsSubmitting(true);
+    setSubmitError("");
+    try {
+      const created = await submitClaimFile(user.id, file);
+      await handleSubmitCreated(created);
+      return true;
+    } catch (err) {
+      setSubmitError(submitErrorMessage(err));
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   async function handleReview(decision, note) {
     if (!selectedId) {
       return false;
@@ -156,7 +210,9 @@ export default function ManagerHome() {
           <div>
             <span className="badge badge-manager">MANAGER</span>
             <h1>{user?.name}</h1>
-            <p className="subtitle">Review flagged claims and inspect audit history.</p>
+            <p className="subtitle">
+              Submit your own claims, review flagged claims, and inspect audit history.
+            </p>
           </div>
           <button className="btn btn-secondary btn-inline" type="button" onClick={handleLogout}>
             Log out
@@ -168,7 +224,23 @@ export default function ManagerHome() {
             {queueError}
           </div>
         )}
+        {submitError && (
+          <div className="error-banner" role="alert">
+            {submitError}
+          </div>
+        )}
+        {submitResult && (
+          <div className="success-banner" role="status">
+            Claim saved as {submitResult.status} with score {submitResult.risk_score}.
+            {submitResult.ai_summary ? ` ${submitResult.ai_summary}` : ""}
+          </div>
+        )}
 
+        <ClaimSubmitForm
+          isSubmitting={isSubmitting}
+          onSubmitText={handleSubmitText}
+          onSubmitFile={handleSubmitFile}
+        />
         <FlaggedQueue claims={claims} selectedId={selectedId} onSelect={loadSelectedClaim} />
         <ClaimDetail claim={detail} isLoading={isDetailLoading} error={detailError} />
         <ReviewForm

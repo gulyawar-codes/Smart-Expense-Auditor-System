@@ -10,10 +10,19 @@ from app.models.audit_flag import AuditFlag
 from app.models.claim_audit_log import ClaimAuditLog
 from app.models.expense_claim import ExpenseClaim
 from scripts.seed import seed_database
+from tests.claim_dates import unique_weekday, unique_weekend
 
-WEEKDAY_TRAVEL = "UBER TRIP #3301 - 2026-11-12 - Total INR 1,050.00"
-SATURDAY_MEAL_A = "TAJ CAFE - 2026-11-14 - Dinner - Total INR 1,100.00"
-SATURDAY_MEAL_B = "TAJ CAFE - 2026-11-15 - Dinner - Total INR 1,150.00"
+
+def _weekday_travel() -> str:
+    return f"UBER TRIP #3301 - {unique_weekday()} - Total INR 1,050.00"
+
+
+def _saturday_meal_a() -> str:
+    return f"TAJ CAFE - {unique_weekend()} - Dinner - Total INR 1,100.00"
+
+
+def _saturday_meal_b() -> str:
+    return f"TAJ CAFE - {unique_weekend()} - Dinner - Total INR 1,150.00"
 
 
 def _postgres_is_reachable() -> bool:
@@ -75,9 +84,9 @@ def test_flagged_queue_returns_flagged_claims_and_hides_approved(client: TestCli
     _require_postgres()
     created_ids: list[int] = []
     try:
-        first = _submit(client, 102, SATURDAY_MEAL_A)
-        second = _submit(client, 102, SATURDAY_MEAL_B)
-        approved = _submit(client, 102, WEEKDAY_TRAVEL)
+        first = _submit(client, 102, _saturday_meal_a())
+        second = _submit(client, 102, _saturday_meal_b())
+        approved = _submit(client, 102, _weekday_travel())
         created_ids.extend([first["id"], second["id"], approved["id"]])
         assert first["status"] == "FLAGGED_FOR_AUDIT"
         assert second["status"] == "FLAGGED_FOR_AUDIT"
@@ -135,14 +144,15 @@ def test_employee_can_read_own_detail_with_flags(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL_A)
+        meal_text = _saturday_meal_a()
+        claim = _submit(client, 102, meal_text)
         created_ids.append(claim["id"])
 
         response = client.get(f"/api/claims/{claim['id']}", params={"viewer_id": 102})
         assert response.status_code == 200
         body = response.json()
         assert body["id"] == claim["id"]
-        assert body["raw_text"] == SATURDAY_MEAL_A
+        assert body["raw_text"] == meal_text
         assert body["flags"]
         assert body["ai_summary"]
         assert body["risk_score"] > 0
@@ -154,7 +164,7 @@ def test_employee_cannot_read_another_employees_claim(client: TestClient) -> Non
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL_A)
+        claim = _submit(client, 102, _saturday_meal_a())
         created_ids.append(claim["id"])
 
         response = client.get(f"/api/claims/{claim['id']}", params={"viewer_id": 101})
@@ -167,7 +177,7 @@ def test_manager_can_read_any_claim(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, WEEKDAY_TRAVEL)
+        claim = _submit(client, 102, _weekday_travel())
         created_ids.append(claim["id"])
 
         response = client.get(f"/api/claims/{claim['id']}", params={"viewer_id": 201})
@@ -184,7 +194,7 @@ def test_audit_log_order_matches_insert_order(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL_A)
+        claim = _submit(client, 102, _saturday_meal_a())
         created_ids.append(claim["id"])
         review = client.patch(
             f"/api/claims/{claim['id']}/review",
@@ -222,7 +232,7 @@ def test_employee_cannot_read_another_employees_audit_log(client: TestClient) ->
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL_A)
+        claim = _submit(client, 102, _saturday_meal_a())
         created_ids.append(claim["id"])
 
         response = client.get(
@@ -244,7 +254,7 @@ def test_rejected_claim_leaves_flagged_queue(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL_A)
+        claim = _submit(client, 102, _saturday_meal_a())
         created_ids.append(claim["id"])
 
         before = client.get(

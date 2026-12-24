@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import not_found_exception
 from app.domain.enums import ClaimStatus, Grade
 from app.models.audit_flag import AuditFlag
@@ -268,6 +269,9 @@ class ExpenseAuditService:
                     detail="decision must be APPROVE or REJECT",
                 )
 
+            # Review has no row lock. Two managers deciding the same claim
+            # at the same moment can race; the second commit may overwrite
+            # or fail depending on transaction timing.
             if claim.status != ClaimStatus.FLAGGED_FOR_AUDIT:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -494,6 +498,6 @@ class ExpenseAuditService:
     def _delete_upload(self, receipt_path: str | None) -> None:
         if not receipt_path:
             return
-        stored = resolve_upload_dir("uploads") / Path(receipt_path).name
+        stored = resolve_upload_dir(get_settings().upload_dir) / Path(receipt_path).name
         if stored.exists():
             stored.unlink()

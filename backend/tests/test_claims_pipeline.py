@@ -21,10 +21,19 @@ from app.scoring.risk_scorer import RiskScorer
 from app.services.expense_audit_service import ExpenseAuditService
 from app.summarizers.template_summarizer import TemplateSummarizer
 from scripts.seed import seed_database
+from tests.claim_dates import unique_weekday, unique_weekend
 
-WEEKDAY_TRAVEL = "UBER TRIP #1200 - 2026-12-04 - Total INR 1,200.00"
-SATURDAY_MEAL = "TAJ CAFE - 2026-12-05 - Dinner - Total INR 1,200.00"
-TAJ_MEAL = "TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00"
+
+def _weekday_travel() -> str:
+    return f"UBER TRIP #1200 - {unique_weekday()} - Total INR 1,200.00"
+
+
+def _saturday_meal() -> str:
+    return f"TAJ CAFE - {unique_weekend()} - Dinner - Total INR 1,200.00"
+
+
+def _taj_meal(expense_date: str) -> str:
+    return f"TAJ CAFE - {expense_date} - Dinner - Total INR 4,800.00"
 
 
 def _postgres_is_reachable() -> bool:
@@ -87,7 +96,7 @@ def test_weekday_junior_travel_auto_approves(client: TestClient) -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": WEEKDAY_TRAVEL},
+            json={"employee_id": 102, "raw_text": _weekday_travel()},
         )
         assert response.status_code == 201
         body = response.json()
@@ -119,7 +128,7 @@ def test_junior_saturday_meal_is_flagged_for_weekend(client: TestClient) -> None
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": SATURDAY_MEAL},
+            json={"employee_id": 102, "raw_text": _saturday_meal()},
         )
         assert response.status_code == 201
         body = response.json()
@@ -135,14 +144,15 @@ def test_junior_saturday_meal_is_flagged_for_weekend(client: TestClient) -> None
 def test_second_taj_cafe_meal_triggers_split(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
+    meal_text = _taj_meal(unique_weekday())
     try:
         first = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": TAJ_MEAL},
+            json={"employee_id": 102, "raw_text": meal_text},
         )
         second = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": TAJ_MEAL},
+            json={"employee_id": 102, "raw_text": meal_text},
         )
         created_ids.extend([first.json()["id"], second.json()["id"]])
         assert first.status_code == 201
@@ -160,7 +170,7 @@ def test_second_taj_cafe_meal_triggers_split(client: TestClient) -> None:
 def test_identical_second_submit_is_duplicate(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
-    text_value = "UBER TRIP #777 - 2026-12-03 - Total INR 1,100.00"
+    text_value = f"UBER TRIP #777 - {unique_weekday()} - Total INR 1,100.00"
     try:
         first = client.post(
             "/api/claims",
@@ -203,7 +213,7 @@ def test_flag_persist_failure_rolls_back_claim() -> None:
     )
     try:
         with pytest.raises(Exception):
-            service.submit_from_text(102, SATURDAY_MEAL)
+            service.submit_from_text(102, _saturday_meal())
         session.rollback()
         after = session.query(ExpenseClaim).count()
         assert after == before

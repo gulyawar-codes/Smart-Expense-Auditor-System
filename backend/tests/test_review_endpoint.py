@@ -21,10 +21,19 @@ from app.scoring.risk_scorer import RiskScorer
 from app.services.expense_audit_service import ExpenseAuditService
 from app.summarizers.template_summarizer import TemplateSummarizer
 from scripts.seed import seed_database
+from tests.claim_dates import unique_weekday, unique_weekend
 
-WEEKDAY_TRAVEL = "UBER TRIP #1200 - 2026-12-04 - Total INR 1,200.00"
-SATURDAY_MEAL = "TAJ CAFE - 2026-12-05 - Dinner - Total INR 1,200.00"
-MANAGER_RESTRICTED_MEAL = "TAJ CAFE - 2026-12-04 - Dinner beer - Total INR 1,200.00"
+
+def _weekday_travel() -> str:
+    return f"UBER TRIP #1200 - {unique_weekday()} - Total INR 1,200.00"
+
+
+def _saturday_meal() -> str:
+    return f"TAJ CAFE - {unique_weekend()} - Dinner - Total INR 1,200.00"
+
+
+def _manager_restricted_meal() -> str:
+    return f"TAJ CAFE - {unique_weekday()} - Dinner beer - Total INR 1,200.00"
 
 
 def _postgres_is_reachable() -> bool:
@@ -104,7 +113,7 @@ def test_approve_with_note_updates_status_and_writes_audit_row(client: TestClien
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
         assert claim["status"] == "FLAGGED_FOR_AUDIT"
 
@@ -138,7 +147,7 @@ def test_reject_with_note_updates_status(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         response = client.patch(
@@ -159,7 +168,7 @@ def test_missing_note_returns_422(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         response = client.patch(
@@ -177,7 +186,7 @@ def test_blank_note_returns_422(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         response = client.patch(
@@ -195,7 +204,7 @@ def test_employee_actor_returns_403(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         response = client.patch(
@@ -212,11 +221,34 @@ def test_employee_actor_returns_403(client: TestClient) -> None:
         _delete_claims(created_ids)
 
 
+def test_system_actor_review_returns_403(client: TestClient) -> None:
+    _require_postgres()
+    created_ids: list[int] = []
+    try:
+        claim = _submit(client, 102, _saturday_meal())
+        created_ids.append(claim["id"])
+        assert claim["status"] == "FLAGGED_FOR_AUDIT"
+
+        response = client.patch(
+            f"/api/claims/{claim['id']}/review",
+            json={
+                "manager_id": 1,
+                "decision": "REJECT",
+                "note": "System actor cannot review",
+            },
+        )
+        assert response.status_code == 403
+        assert _claim_status(claim["id"]) == "FLAGGED_FOR_AUDIT"
+        assert len(_audit_rows(claim["id"])) == 2
+    finally:
+        _delete_claims(created_ids)
+
+
 def test_manager_reviewing_own_claim_returns_403(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 201, MANAGER_RESTRICTED_MEAL)
+        claim = _submit(client, 201, _manager_restricted_meal())
         created_ids.append(claim["id"])
         assert claim["status"] == "FLAGGED_FOR_AUDIT"
 
@@ -238,7 +270,7 @@ def test_second_decision_returns_409(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         first = client.patch(
@@ -283,7 +315,7 @@ def test_unknown_manager_returns_404(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         response = client.patch(
@@ -304,7 +336,7 @@ def test_auto_approved_claim_review_returns_409(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        claim = _submit(client, 102, WEEKDAY_TRAVEL)
+        claim = _submit(client, 102, _weekday_travel())
         created_ids.append(claim["id"])
         assert claim["status"] == "AUTO_APPROVED"
 
@@ -332,7 +364,7 @@ def test_audit_insert_failure_rolls_back_status(client: TestClient) -> None:
             raise SQLAlchemyError("audit insert failed")
 
     try:
-        claim = _submit(client, 102, SATURDAY_MEAL)
+        claim = _submit(client, 102, _saturday_meal())
         created_ids.append(claim["id"])
 
         service = ExpenseAuditService(

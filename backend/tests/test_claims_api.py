@@ -13,9 +13,14 @@ from app.models.audit_flag import AuditFlag
 from app.models.claim_audit_log import ClaimAuditLog
 from app.models.expense_claim import ExpenseClaim
 from scripts.seed import seed_database
+from tests.claim_dates import unique_weekday
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "receipts"
-UBER_TEXT = "UBER TRIP #9921 - 2026-12-05 - Total INR 1,850.00"
+
+
+def _uber_text(expense_date: str | None = None) -> str:
+    day = expense_date or unique_weekday()
+    return f"UBER TRIP #9921 - {day} - Total INR 1,850.00"
 
 
 def _postgres_is_reachable() -> bool:
@@ -68,8 +73,11 @@ def _count_claims() -> int:
 
 
 class _StubOcr:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
     def read(self, file_path: str) -> str:
-        return UBER_TEXT
+        return self.text
 
 
 @pytest.fixture
@@ -83,7 +91,7 @@ def test_json_uber_sample_saves_submitted_claim(client: TestClient) -> None:
     try:
         response = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": UBER_TEXT},
+            json={"employee_id": 102, "raw_text": _uber_text()},
         )
         assert response.status_code == 201
         body = response.json()
@@ -106,7 +114,7 @@ def test_unknown_employee_returns_404(client: TestClient) -> None:
     _require_postgres()
     response = client.post(
         "/api/claims",
-        json={"employee_id": 9999, "raw_text": UBER_TEXT},
+        json={"employee_id": 9999, "raw_text": _uber_text()},
     )
     assert response.status_code == 404
 
@@ -137,13 +145,13 @@ def test_get_returns_only_requested_employee_claims(client: TestClient) -> None:
     try:
         first = client.post(
             "/api/claims",
-            json={"employee_id": 102, "raw_text": UBER_TEXT},
+            json={"employee_id": 102, "raw_text": _uber_text()},
         )
         second = client.post(
             "/api/claims",
             json={
                 "employee_id": 101,
-                "raw_text": "UBER TRIP #1001 - 2026-12-04 - Total INR 900.00",
+                "raw_text": f"UBER TRIP #1001 - {unique_weekday()} - Total INR 900.00",
             },
         )
         created_ids.extend([first.json()["id"], second.json()["id"]])
@@ -173,7 +181,8 @@ def test_get_unknown_employee_returns_404(client: TestClient) -> None:
 def test_multipart_sample_saves_path_and_hash(client: TestClient) -> None:
     _require_postgres()
     app = client.app
-    app.dependency_overrides[get_ocr_reader] = lambda: _StubOcr()
+    receipt_text = _uber_text()
+    app.dependency_overrides[get_ocr_reader] = lambda: _StubOcr(receipt_text)
     created_ids: list[int] = []
     sample = FIXTURES_DIR / "receipt_sample.png"
     try:
@@ -206,7 +215,7 @@ def test_json_and_file_together_returns_422(client: TestClient) -> None:
     sample = FIXTURES_DIR / "receipt_sample.png"
     response = client.post(
         "/api/claims",
-        data={"employee_id": "102", "raw_text": UBER_TEXT},
+        data={"employee_id": "102", "raw_text": _uber_text()},
         files={"receipt_file": ("receipt_sample.png", sample.read_bytes(), "image/png")},
     )
     assert response.status_code == 422

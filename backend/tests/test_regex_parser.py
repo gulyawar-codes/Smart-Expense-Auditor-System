@@ -85,6 +85,14 @@ def test_usd_currency_fails_validation(parser: RegexFallbackParser) -> None:
         parser.parse("UBER TRIP #9921 - 2026-12-05 - Total USD 1,850.00")
 
 
+def test_alphanumeric_trip_id_is_stripped_from_merchant(
+    parser: RegexFallbackParser,
+) -> None:
+    parsed = parser.parse("UBER TRIP #E03UI - 2026-12-04 - Total INR 1,200.00")
+
+    assert parsed.merchant == "Uber"
+
+
 def test_comma_amount_becomes_two_place_decimal(parser: RegexFallbackParser) -> None:
     parsed = parser.parse("UBER TRIP #9921 - 2026-12-05 - Total INR 1,850.00")
 
