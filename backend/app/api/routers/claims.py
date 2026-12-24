@@ -3,7 +3,13 @@ from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.api.deps import get_expense_audit_service
-from app.schemas.claims import ClaimCreateJson, ClaimResponse, ReviewRequest
+from app.schemas.claims import (
+    AuditLogEntryResponse,
+    ClaimCreateJson,
+    ClaimDetailResponse,
+    ClaimResponse,
+    ReviewRequest,
+)
 from app.services.expense_audit_service import ExpenseAuditService
 
 router = APIRouter(prefix="/api/claims", tags=["claims"])
@@ -98,21 +104,47 @@ async def submit_claim(
     "",
     response_model=list[ClaimResponse],
     responses={
-        404: {"description": "Employee not found"},
-        422: {"description": "Missing employee_id"},
+        403: {"description": "Viewer is not allowed to list these claims"},
+        404: {"description": "Viewer or employee not found"},
+        422: {"description": "Missing viewer_id, missing filters, or unknown status"},
         500: {"description": "Database error"},
     },
 )
 def list_claims(
+    viewer_id: int | None = Query(default=None),
     employee_id: int | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
     service: ExpenseAuditService = Depends(get_expense_audit_service),
 ) -> list[ClaimResponse]:
-    if employee_id is None:
+    if viewer_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="employee_id is required",
+            detail="viewer_id is required",
         )
-    return service.list_for_employee(employee_id)
+    return service.list_claims(viewer_id, employee_id, status_filter)
+
+
+@router.get(
+    "/{claim_id}/audit-log",
+    response_model=list[AuditLogEntryResponse],
+    responses={
+        403: {"description": "Viewer cannot read this claim history"},
+        404: {"description": "Claim or viewer not found"},
+        422: {"description": "Missing viewer_id"},
+        500: {"description": "Database error"},
+    },
+)
+def get_claim_audit_log(
+    claim_id: int,
+    viewer_id: int | None = Query(default=None),
+    service: ExpenseAuditService = Depends(get_expense_audit_service),
+) -> list[AuditLogEntryResponse]:
+    if viewer_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="viewer_id is required",
+        )
+    return service.get_audit_log(claim_id, viewer_id)
 
 
 @router.patch(
@@ -132,3 +164,26 @@ def review_claim(
     service: ExpenseAuditService = Depends(get_expense_audit_service),
 ) -> ClaimResponse:
     return service.review_claim(claim_id, payload)
+
+
+@router.get(
+    "/{claim_id}",
+    response_model=ClaimDetailResponse,
+    responses={
+        403: {"description": "Viewer cannot read this claim"},
+        404: {"description": "Claim or viewer not found"},
+        422: {"description": "Missing viewer_id"},
+        500: {"description": "Database error"},
+    },
+)
+def get_claim(
+    claim_id: int,
+    viewer_id: int | None = Query(default=None),
+    service: ExpenseAuditService = Depends(get_expense_audit_service),
+) -> ClaimDetailResponse:
+    if viewer_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="viewer_id is required",
+        )
+    return service.get_claim(claim_id, viewer_id)

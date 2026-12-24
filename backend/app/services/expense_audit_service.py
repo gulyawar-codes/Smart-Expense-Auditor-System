@@ -21,7 +21,13 @@ from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
 from app.rules.context import RuleContext
 from app.rules.engine import PolicyEngine
-from app.schemas.claims import ClaimFlagResponse, ClaimResponse, ReviewRequest
+from app.schemas.claims import (
+    AuditLogEntryResponse,
+    ClaimDetailResponse,
+    ClaimFlagResponse,
+    ClaimResponse,
+    ReviewRequest,
+)
 from app.scoring.risk_scorer import RiskScorer
 from app.summarizers.base import IAuditSummarizer
 from app.summarizers.template_summarizer import TemplateSummarizer
@@ -147,6 +153,86 @@ class ExpenseAuditService:
             ) from exc
         return [self._to_response(claim) for claim in claims]
 
+    def list_claims(
+        self,
+        viewer_id: int,
+        employee_id: int | None = None,
+        status_filter: str | None = None,
+    ) -> list[ClaimResponse]:
+        if employee_id is None and status_filter is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="employee_id or status is required",
+            )
+        if status_filter is not None and status_filter not in {item.value for item in ClaimStatus}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Unknown status",
+            )
+
+        viewer = self._require_viewer(viewer_id)
+
+        if employee_id is None:
+            if viewer.grade != Grade.MANAGER:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only a manager can list claims by status",
+                )
+        else:
+            self._require_employee(employee_id)
+            if viewer.grade != Grade.MANAGER and viewer.id != employee_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Employees can list only their own claims",
+                )
+
+        try:
+            claims = self.expense_repo.list_filtered(
+                employee_id=employee_id,
+                status=status_filter,
+            )
+        except SQLAlchemyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        return [self._to_response(claim) for claim in claims]
+
+    def get_claim(self, claim_id: int, viewer_id: int) -> ClaimDetailResponse:
+        viewer = self._require_viewer(viewer_id)
+        claim = self._require_claim(claim_id)
+        self._authorize_claim_view(viewer, claim)
+        return self._to_detail(claim)
+
+    def get_audit_log(self, claim_id: int, viewer_id: int) -> list[AuditLogEntryResponse]:
+        viewer = self._require_viewer(viewer_id)
+        claim = self._require_claim(claim_id)
+        self._authorize_claim_view(viewer, claim)
+        try:
+            rows = self.audit_log_repo.list_by_claim(claim.id)
+        except SQLAlchemyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+
+        entries: list[AuditLogEntryResponse] = []
+        for row in rows:
+            actor = self.employee_repo.get_by_id(row.actor_id)
+            entries.append(
+                AuditLogEntryResponse(
+                    id=row.id,
+                    claim_id=row.claim_id,
+                    from_status=row.from_status,
+                    to_status=row.to_status,
+                    actor_id=row.actor_id,
+                    actor_name=actor.name if actor is not None else "",
+                    note=row.note,
+                    timestamp=row.timestamp,
+                )
+            )
+        return entries
+
     def review_claim(self, claim_id: int, payload: ReviewRequest) -> ClaimResponse:
         try:
             claim = self.expense_repo.get_by_id(claim_id)
@@ -228,6 +314,38 @@ class ExpenseAuditService:
                 detail="Database error",
             ) from exc
         return self._to_response(claim)
+
+    def _require_viewer(self, viewer_id: int) -> Employee:
+        try:
+            viewer = self.employee_repo.get_by_id(viewer_id)
+        except SQLAlchemyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        if viewer is None:
+            raise not_found_exception("Viewer not found")
+        return viewer
+
+    def _require_claim(self, claim_id: int) -> ExpenseClaim:
+        try:
+            claim = self.expense_repo.get_by_id(claim_id)
+        except SQLAlchemyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        if claim is None:
+            raise not_found_exception("Claim not found")
+        return claim
+
+    def _authorize_claim_view(self, viewer: Employee, claim: ExpenseClaim) -> None:
+        if viewer.grade == Grade.MANAGER or viewer.id == claim.employee_id:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot view this claim",
+        )
 
     def _require_employee(self, employee_id: int) -> Employee:
         try:
@@ -368,6 +486,10 @@ class ExpenseAuditService:
             ],
             created_at=claim.created_at,
         )
+
+    def _to_detail(self, claim: ExpenseClaim) -> ClaimDetailResponse:
+        payload = self._to_response(claim)
+        return ClaimDetailResponse(**payload.model_dump(), raw_text=claim.raw_text)
 
     def _delete_upload(self, receipt_path: str | None) -> None:
         if not receipt_path:

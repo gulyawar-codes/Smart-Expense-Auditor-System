@@ -148,7 +148,7 @@ def test_get_returns_only_requested_employee_claims(client: TestClient) -> None:
         )
         created_ids.extend([first.json()["id"], second.json()["id"]])
 
-        response = client.get("/api/claims", params={"employee_id": 102})
+        response = client.get("/api/claims", params={"employee_id": 102, "viewer_id": 102})
         assert response.status_code == 200
         rows = response.json()
         assert rows
@@ -166,7 +166,7 @@ def test_get_missing_employee_id_returns_422(client: TestClient) -> None:
 
 def test_get_unknown_employee_returns_404(client: TestClient) -> None:
     _require_postgres()
-    response = client.get("/api/claims", params={"employee_id": 9999})
+    response = client.get("/api/claims", params={"employee_id": 9999, "viewer_id": 102})
     assert response.status_code == 404
 
 

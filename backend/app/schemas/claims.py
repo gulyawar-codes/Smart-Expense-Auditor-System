@@ -105,3 +105,18 @@ class ClaimResponse(BaseModel):
     @classmethod
     def strip_currency(cls, value: str) -> str:
         return value.strip()
+
+
+class ClaimDetailResponse(ClaimResponse):
+    raw_text: str
+
+
+class AuditLogEntryResponse(BaseModel):
+    id: int
+    claim_id: int
+    from_status: str | None = None
+    to_status: str
+    actor_id: int
+    actor_name: str
+    note: str | None = None
+    timestamp: datetime

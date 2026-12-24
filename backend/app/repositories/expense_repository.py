@@ -36,6 +36,19 @@ class ExpenseRepository:
         )
         return list(self.session.scalars(stmt).all())
 
+    def list_filtered(
+        self,
+        employee_id: int | None = None,
+        status: str | None = None,
+    ) -> list[ExpenseClaim]:
+        stmt = select(ExpenseClaim)
+        if employee_id is not None:
+            stmt = stmt.where(ExpenseClaim.employee_id == employee_id)
+        if status is not None:
+            stmt = stmt.where(ExpenseClaim.status == status)
+        stmt = stmt.order_by(ExpenseClaim.created_at.desc(), ExpenseClaim.id.desc())
+        return list(self.session.scalars(stmt).all())
+
     def find_duplicates(
         self,
         employee_id: int,

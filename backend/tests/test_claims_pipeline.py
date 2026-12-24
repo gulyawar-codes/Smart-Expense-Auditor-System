@@ -103,7 +103,10 @@ def test_weekday_junior_travel_auto_approves(client: TestClient) -> None:
             ("SUBMITTED", "AUTO_APPROVED", 1),
         ]
 
-        listed = client.get("/api/claims", params={"employee_id": 102}).json()
+        listed = client.get(
+            "/api/claims",
+            params={"employee_id": 102, "viewer_id": 102},
+        ).json()
         listed_claim = next(row for row in listed if row["id"] == body["id"])
         assert listed_claim["status"] == "AUTO_APPROVED"
     finally:
