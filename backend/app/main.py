@@ -5,6 +5,7 @@ from app import models as _models  # noqa: F401
 from app.api.routers.auth import router as auth_router
 from app.api.routers.claims import router as claims_router
 from app.api.routers.health import router as health_router
+from app.api.routers.reports import router as reports_router
 from app.core.config import get_settings
 
 
@@ -27,6 +28,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(auth_router)
     application.include_router(claims_router)
+    application.include_router(reports_router)
 
     return application
 

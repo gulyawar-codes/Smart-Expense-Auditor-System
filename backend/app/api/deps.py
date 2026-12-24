@@ -10,10 +10,13 @@ from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
+from app.repositories.report_repository import ReportRepository
 from app.rules.engine import build_default_engine
 from app.scoring.risk_scorer import RiskScorer
 from app.services.auth_service import AuthService
 from app.services.expense_audit_service import ExpenseAuditService
+from app.services.report_export_service import ReportExportService
+from app.services.report_service import ReportService
 from app.summarizers.factory import build_audit_summarizer
 
 
@@ -37,10 +40,25 @@ def get_audit_log_repository(db: Session = Depends(get_db)) -> AuditLogRepositor
     return AuditLogRepository(db)
 
 
+def get_report_repository(db: Session = Depends(get_db)) -> ReportRepository:
+    return ReportRepository(db)
+
+
 def get_auth_service(
     employee_repo: EmployeeRepository = Depends(get_employee_repository),
 ) -> AuthService:
     return AuthService(employee_repo)
+
+
+def get_report_service(
+    employee_repo: EmployeeRepository = Depends(get_employee_repository),
+    report_repo: ReportRepository = Depends(get_report_repository),
+) -> ReportService:
+    return ReportService(employee_repo, report_repo)
+
+
+def get_report_export_service() -> ReportExportService:
+    return ReportExportService()
 
 
 def get_receipt_parser():
@@ -99,4 +117,7 @@ __all__ = [
     "get_receipt_parser",
     "get_ocr_reader",
     "get_expense_audit_service",
+    "get_report_repository",
+    "get_report_service",
+    "get_report_export_service",
 ]
