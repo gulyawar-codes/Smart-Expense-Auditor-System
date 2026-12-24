@@ -85,6 +85,19 @@ curl -i -X POST http://127.0.0.1:8000/api/auth/login -H "Content-Type: applicati
 
 If port `8000` is already in use, run temporarily with `--port 8001` (and update `VITE_API_BASE_URL` later in the frontend).
 
+## Receipt OCR (optional)
+
+Pasted receipt text always works. Image upload needs Tesseract OCR on Windows:
+
+1. Install Tesseract from the UB Mannheim build, or `winget install UB-Mannheim.TesseractOCR`.
+2. Set `TESSERACT_CMD` in `backend/.env`, for example:
+   ```
+   TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+   UPLOAD_DIR=uploads
+   MAX_UPLOAD_MB=10
+   ```
+3. If Tesseract is missing, paste the receipt text instead of uploading an image. PDFs with a text layer do not need Tesseract. Scanned PDFs with no text layer should be pasted as text.
+
 Run backend tests from `backend/`:
 
 ```powershell

@@ -24,9 +24,13 @@ class Settings(BaseSettings):
     )
     ai_mode: str = "offline"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
     cors_origins: str = ",".join(DEFAULT_CORS_ORIGINS)
     api_host: str = "127.0.0.1"
     api_port: int = 8000
+    tesseract_cmd: str = ""
+    upload_dir: str = "uploads"
+    max_upload_mb: int = 10
 
     @property
     def cors_origins_list(self) -> list[str]:
