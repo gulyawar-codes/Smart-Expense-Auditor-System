@@ -6,7 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import not_found_exception
-from app.domain.enums import ClaimStatus
+from app.domain.enums import ClaimStatus, Grade
 from app.models.audit_flag import AuditFlag
 from app.models.claim_audit_log import ClaimAuditLog
 from app.models.employee import Employee
@@ -21,10 +21,11 @@ from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
 from app.rules.context import RuleContext
 from app.rules.engine import PolicyEngine
-from app.schemas.claims import ClaimFlagResponse, ClaimResponse
+from app.schemas.claims import ClaimFlagResponse, ClaimResponse, ReviewRequest
 from app.scoring.risk_scorer import RiskScorer
 from app.summarizers.base import IAuditSummarizer
 from app.summarizers.template_summarizer import TemplateSummarizer
+from app.workflow.claim_state_machine import ClaimStateMachine, IllegalTransitionError
 
 SYSTEM_ACTOR_ID = 1
 
@@ -68,6 +69,7 @@ class ExpenseAuditService:
         self.policy_repo = policy_repo
         self.audit_flag_repo = audit_flag_repo
         self.audit_log_repo = audit_log_repo
+        self.state_machine = ClaimStateMachine()
 
     def submit_from_text(self, employee_id: int, raw_text: str) -> ClaimResponse:
         employee = self._require_employee(employee_id)
@@ -145,6 +147,88 @@ class ExpenseAuditService:
             ) from exc
         return [self._to_response(claim) for claim in claims]
 
+    def review_claim(self, claim_id: int, payload: ReviewRequest) -> ClaimResponse:
+        try:
+            claim = self.expense_repo.get_by_id(claim_id)
+            if claim is None:
+                raise not_found_exception("Claim not found")
+
+            manager = self.employee_repo.get_by_id(payload.manager_id)
+            if manager is None:
+                raise not_found_exception("Manager not found")
+
+            if manager.id == SYSTEM_ACTOR_ID or manager.grade != Grade.MANAGER:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only a manager can review a claim",
+                )
+
+            if manager.id == claim.employee_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Managers cannot review their own claims",
+                )
+
+            note = (payload.note or "").strip()
+            if not note:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="note is required",
+                )
+
+            if payload.decision not in {"APPROVE", "REJECT"}:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="decision must be APPROVE or REJECT",
+                )
+
+            if claim.status != ClaimStatus.FLAGGED_FOR_AUDIT:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Claim is not awaiting review",
+                )
+
+            target_status = (
+                ClaimStatus.MANAGER_APPROVED
+                if payload.decision == "APPROVE"
+                else ClaimStatus.REJECTED
+            )
+            try:
+                self.state_machine.transition(claim, target_status)
+            except IllegalTransitionError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Claim is not awaiting review",
+                ) from exc
+
+            self.audit_log_repo.add(
+                ClaimAuditLog(
+                    claim_id=claim.id,
+                    from_status=ClaimStatus.FLAGGED_FOR_AUDIT,
+                    to_status=target_status,
+                    actor_id=payload.manager_id,
+                    note=note,
+                )
+            )
+            self.session.commit()
+            self.session.refresh(claim)
+        except HTTPException:
+            self.session.rollback()
+            raise
+        except SQLAlchemyError as exc:
+            self.session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        except Exception as exc:
+            self.session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        return self._to_response(claim)
+
     def _require_employee(self, employee_id: int) -> Employee:
         try:
             employee = self.employee_repo.get_by_id(employee_id)
@@ -207,7 +291,7 @@ class ExpenseAuditService:
 
             final_status = auto_decision_status(score)
             saved.risk_score = score
-            saved.status = final_status
+            self.state_machine.transition(saved, final_status)
             if score > 0:
                 saved.ai_summary = self._summarize(saved, stored_flags, score)
             else:

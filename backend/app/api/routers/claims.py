@@ -3,7 +3,7 @@ from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.api.deps import get_expense_audit_service
-from app.schemas.claims import ClaimCreateJson, ClaimResponse
+from app.schemas.claims import ClaimCreateJson, ClaimResponse, ReviewRequest
 from app.services.expense_audit_service import ExpenseAuditService
 
 router = APIRouter(prefix="/api/claims", tags=["claims"])
@@ -113,3 +113,22 @@ def list_claims(
             detail="employee_id is required",
         )
     return service.list_for_employee(employee_id)
+
+
+@router.patch(
+    "/{claim_id}/review",
+    response_model=ClaimResponse,
+    responses={
+        403: {"description": "Actor is not a manager, is the system actor, or is reviewing own claim"},
+        404: {"description": "Claim or manager not found"},
+        409: {"description": "Claim is not awaiting review"},
+        422: {"description": "Missing note, blank note, or invalid decision"},
+        500: {"description": "Database error"},
+    },
+)
+def review_claim(
+    claim_id: int,
+    payload: ReviewRequest,
+    service: ExpenseAuditService = Depends(get_expense_audit_service),
+) -> ClaimResponse:
+    return service.review_claim(claim_id, payload)

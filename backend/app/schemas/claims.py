@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
@@ -24,6 +25,33 @@ class ClaimCreateJson(BaseModel):
         if value is None or not str(value).strip():
             raise ValueError("raw_text is required")
         return value
+
+
+class ReviewRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="ignore",
+        json_schema_extra={
+            "example": {
+                "manager_id": 201,
+                "decision": "REJECT",
+                "note": "Split bill to dodge cap",
+            }
+        },
+    )
+
+    manager_id: int
+    decision: Literal["APPROVE", "REJECT"]
+    note: str = Field(..., max_length=1000)
+
+    @field_validator("note")
+    @classmethod
+    def note_must_not_be_blank(cls, value: str) -> str:
+        trimmed = (value or "").strip()
+        if not trimmed:
+            raise ValueError("note is required")
+        if len(trimmed) > 1000:
+            raise ValueError("note must be at most 1000 characters")
+        return trimmed
 
 
 class ClaimFlagResponse(BaseModel):
