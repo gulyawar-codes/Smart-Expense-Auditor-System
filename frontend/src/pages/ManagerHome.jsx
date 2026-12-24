@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import {
   ApiError,
@@ -214,9 +214,14 @@ export default function ManagerHome() {
               Submit your own claims, review flagged claims, and inspect audit history.
             </p>
           </div>
-          <button className="btn btn-secondary btn-inline" type="button" onClick={handleLogout}>
-            Log out
-          </button>
+          <div className="header-actions">
+            <Link className="btn btn-secondary btn-inline" to="/manager/analytics">
+              Analytics
+            </Link>
+            <button className="btn btn-secondary btn-inline" type="button" onClick={handleLogout}>
+              Log out
+            </button>
+          </div>
         </div>
 
         {queueError && (

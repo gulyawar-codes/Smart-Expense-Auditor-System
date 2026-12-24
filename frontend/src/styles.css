@@ -331,3 +331,44 @@ body {
 .audit-note {
   margin-top: 4px;
 }
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.header-actions .btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.filter-row .field {
+  margin-bottom: 0;
+  min-width: 180px;
+}
+
+.export-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.analytics-table tbody tr {
+  cursor: default;
+}
+
+.analytics-table tbody tr:hover {
+  background-color: transparent;
+}

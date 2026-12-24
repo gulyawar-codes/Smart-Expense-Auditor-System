@@ -12,6 +12,7 @@ from app.main import create_app
 from app.models.audit_flag import AuditFlag
 from app.models.claim_audit_log import ClaimAuditLog
 from app.models.expense_claim import ExpenseClaim
+from app.parsers.regex_parser import RegexFallbackParser
 from scripts.seed import seed_database
 from tests.claim_dates import unique_weekday
 
@@ -227,3 +228,44 @@ def test_claims_openapi_documents_json_and_multipart(client: TestClient) -> None
     content = post_op["requestBody"]["content"]
     assert "application/json" in content
     assert "multipart/form-data" in content
+
+
+def test_post_claims_with_ai_mode_offline_saves_claim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.parsers.factory import build_receipt_parser
+
+    _require_postgres()
+    monkeypatch.setenv("AI_MODE", "offline")
+    monkeypatch.setenv("GEMINI_API_KEY", "should-not-be-used")
+    get_settings.cache_clear()
+    created_ids: list[int] = []
+    try:
+        settings = get_settings()
+        assert settings.ai_mode == "offline"
+        parser = build_receipt_parser(settings)
+        assert isinstance(parser, RegexFallbackParser)
+
+        client = TestClient(create_app())
+        response = client.post(
+            "/api/claims",
+            json={"employee_id": 102, "raw_text": _uber_text()},
+        )
+        assert response.status_code == 201
+        body = response.json()
+        created_ids.append(body["id"])
+        assert body["status"] == "AUTO_APPROVED"
+        assert body["merchant"] == "Uber"
+        assert body["amount"] == "1850.00"
+
+        session = SessionLocal()
+        try:
+            stored = session.get(ExpenseClaim, body["id"])
+            assert stored is not None
+            assert stored.status == "AUTO_APPROVED"
+            assert stored.merchant == "Uber"
+        finally:
+            session.close()
+    finally:
+        get_settings.cache_clear()
+        _delete_claims(created_ids)

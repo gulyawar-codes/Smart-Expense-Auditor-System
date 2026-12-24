@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { getHomePathForRole, loadSession } from "./auth/session";
+import AnalyticsPage from "./pages/AnalyticsPage";
 import EmployeeHome from "./pages/EmployeeHome";
 import LoginPage from "./pages/LoginPage";
 import ManagerHome from "./pages/ManagerHome";
@@ -31,6 +32,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRole="MANAGER">
               <ManagerHome />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/manager/analytics"
+          element={
+            <ProtectedRoute allowedRole="MANAGER">
+              <AnalyticsPage />
             </ProtectedRoute>
           }
         />

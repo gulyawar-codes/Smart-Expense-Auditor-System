@@ -150,3 +150,71 @@ export async function getAuditLog(claimId, viewerId) {
   });
   return requestJson(`/api/claims/${claimId}/audit-log?${params.toString()}`);
 }
+
+export async function getMonthlySpend(viewerId, month) {
+  const params = new URLSearchParams({
+    viewer_id: String(viewerId),
+  });
+  if (month) {
+    params.set("month", month);
+  }
+  return requestJson(`/api/reports/monthly-spend?${params.toString()}`);
+}
+
+export async function getTopFlags(viewerId) {
+  const params = new URLSearchParams({
+    viewer_id: String(viewerId),
+  });
+  return requestJson(`/api/reports/top-flags?${params.toString()}`);
+}
+
+function filenameFromDisposition(header, fallback) {
+  if (!header) {
+    return fallback;
+  }
+  const match = header.match(/filename="([^"]+)"/i);
+  return match?.[1] || fallback;
+}
+
+export async function downloadReport(reportName, format, viewerId, month) {
+  const baseUrl = getApiBaseUrl();
+  const params = new URLSearchParams({
+    viewer_id: String(viewerId),
+    format,
+  });
+  if (month) {
+    params.set("month", month);
+  }
+
+  let response;
+  try {
+    response = await fetch(
+      `${baseUrl}/api/reports/${reportName}/export?${params.toString()}`,
+    );
+  } catch {
+    throw new ApiError(0, "Cannot reach the API");
+  }
+
+  if (!response.ok) {
+    const data = await parseJsonSafely(response);
+    throw new ApiError(
+      response.status,
+      readErrorMessage(data, "Export failed. Try again."),
+      data,
+    );
+  }
+
+  const blob = await response.blob();
+  const filename = filenameFromDisposition(
+    response.headers.get("Content-Disposition"),
+    `${reportName}.${format}`,
+  );
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
