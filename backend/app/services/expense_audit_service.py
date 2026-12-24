@@ -7,13 +7,26 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import not_found_exception
 from app.domain.enums import ClaimStatus
+from app.models.audit_flag import AuditFlag
+from app.models.claim_audit_log import ClaimAuditLog
+from app.models.employee import Employee
 from app.models.expense_claim import ExpenseClaim
 from app.ocr.base import IOcrReader, ReceiptIngestError
 from app.ocr.file_store import ingest_receipt_file, resolve_upload_dir
 from app.parsers.base import IReceiptParser, ReceiptParseError
+from app.repositories.audit_flag_repository import AuditFlagRepository
+from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
-from app.schemas.claims import ClaimResponse
+from app.repositories.policy_repository import PolicyRepository
+from app.rules.context import RuleContext
+from app.rules.engine import PolicyEngine
+from app.schemas.claims import ClaimFlagResponse, ClaimResponse
+from app.scoring.risk_scorer import RiskScorer
+from app.summarizers.base import IAuditSummarizer
+from app.summarizers.template_summarizer import TemplateSummarizer
+
+SYSTEM_ACTOR_ID = 1
 
 
 class _MemoryUpload:
@@ -21,6 +34,12 @@ class _MemoryUpload:
         self.filename = filename
         self.content_type = content_type
         self.data = data
+
+
+def auto_decision_status(score: int) -> str:
+    if score == 0:
+        return ClaimStatus.AUTO_APPROVED
+    return ClaimStatus.FLAGGED_FOR_AUDIT
 
 
 class ExpenseAuditService:
@@ -31,15 +50,27 @@ class ExpenseAuditService:
         expense_repo: ExpenseRepository,
         parser: IReceiptParser,
         ocr_reader: IOcrReader,
+        engine: PolicyEngine,
+        scorer: RiskScorer,
+        summarizer: IAuditSummarizer,
+        policy_repo: PolicyRepository,
+        audit_flag_repo: AuditFlagRepository,
+        audit_log_repo: AuditLogRepository,
     ) -> None:
         self.session = session
         self.employee_repo = employee_repo
         self.expense_repo = expense_repo
         self.parser = parser
         self.ocr_reader = ocr_reader
+        self.engine = engine
+        self.scorer = scorer
+        self.summarizer = summarizer
+        self.policy_repo = policy_repo
+        self.audit_flag_repo = audit_flag_repo
+        self.audit_log_repo = audit_log_repo
 
     def submit_from_text(self, employee_id: int, raw_text: str) -> ClaimResponse:
-        self._require_employee(employee_id)
+        employee = self._require_employee(employee_id)
         cleaned = (raw_text or "").strip()
         if not cleaned:
             raise HTTPException(
@@ -62,10 +93,10 @@ class ExpenseAuditService:
             risk_score=0,
             ai_summary=None,
         )
-        return self._save_claim(claim)
+        return self._save_and_decide(claim, employee)
 
     async def submit_from_file(self, employee_id: int, upload: UploadFile) -> ClaimResponse:
-        self._require_employee(employee_id)
+        employee = self._require_employee(employee_id)
         data = await upload.read()
         memory_upload = _MemoryUpload(upload.filename, upload.content_type, data)
 
@@ -98,7 +129,7 @@ class ExpenseAuditService:
             ai_summary=None,
         )
         try:
-            return self._save_claim(claim)
+            return self._save_and_decide(claim, employee)
         except HTTPException:
             self._delete_upload(ingested.receipt_path)
             raise
@@ -114,7 +145,7 @@ class ExpenseAuditService:
             ) from exc
         return [self._to_response(claim) for claim in claims]
 
-    def _require_employee(self, employee_id: int) -> None:
+    def _require_employee(self, employee_id: int) -> Employee:
         try:
             employee = self.employee_repo.get_by_id(employee_id)
         except SQLAlchemyError as exc:
@@ -124,6 +155,7 @@ class ExpenseAuditService:
             ) from exc
         if employee is None:
             raise not_found_exception("Employee not found")
+        return employee
 
     def _parse_receipt(self, raw_text: str):
         try:
@@ -134,20 +166,101 @@ class ExpenseAuditService:
                 detail="Receipt could not be parsed",
             ) from exc
 
-    def _save_claim(self, claim: ExpenseClaim) -> ClaimResponse:
+    def _save_and_decide(self, claim: ExpenseClaim, employee: Employee) -> ClaimResponse:
         try:
+            actor = self.employee_repo.get_by_id(SYSTEM_ACTOR_ID)
+            if actor is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="System actor is not configured",
+                )
+
             saved = self.expense_repo.add(claim)
+            context = RuleContext(
+                employee_id=saved.employee_id,
+                grade=employee.grade,
+                merchant=saved.merchant,
+                expense_date=saved.expense_date,
+                amount=saved.amount,
+                category=saved.category,
+                raw_text=saved.raw_text,
+                receipt_hash=saved.receipt_hash,
+                claim_id=saved.id,
+                get_limit=self.policy_repo.get_limit,
+                find_duplicates=self.expense_repo.find_duplicates,
+                list_same_day_merchant_claims=self.expense_repo.list_same_day_merchant_claims,
+            )
+            violations = self.engine.run(context)
+            score = self.scorer.score(violations)
+            stored_flags: list[AuditFlag] = []
+            for violation in violations:
+                stored_flags.append(
+                    self.audit_flag_repo.add(
+                        AuditFlag(
+                            claim_id=saved.id,
+                            rule_code=violation.rule_code,
+                            severity=violation.severity,
+                            message=violation.message,
+                        )
+                    )
+                )
+
+            final_status = auto_decision_status(score)
+            saved.risk_score = score
+            saved.status = final_status
+            if score > 0:
+                saved.ai_summary = self._summarize(saved, stored_flags, score)
+            else:
+                saved.ai_summary = None
+
+            self.audit_log_repo.add(
+                ClaimAuditLog(
+                    claim_id=saved.id,
+                    from_status=None,
+                    to_status=ClaimStatus.SUBMITTED,
+                    actor_id=SYSTEM_ACTOR_ID,
+                    note="Claim submitted",
+                )
+            )
+            self.audit_log_repo.add(
+                ClaimAuditLog(
+                    claim_id=saved.id,
+                    from_status=ClaimStatus.SUBMITTED,
+                    to_status=final_status,
+                    actor_id=SYSTEM_ACTOR_ID,
+                    note="Automatic audit decision",
+                )
+            )
             self.session.commit()
             self.session.refresh(saved)
-        except SQLAlchemyError as exc:
+        except HTTPException:
+            self.session.rollback()
+            raise
+        except Exception as exc:
             self.session.rollback()
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Database error",
             ) from exc
-        return self._to_response(saved)
+        return self._to_response(saved, stored_flags)
 
-    def _to_response(self, claim: ExpenseClaim) -> ClaimResponse:
+    def _summarize(self, claim: ExpenseClaim, flags: list[AuditFlag], score: int) -> str:
+        try:
+            summary = (self.summarizer.summarize(claim, flags, score) or "").strip()
+            if summary:
+                return summary
+        except Exception:
+            pass
+        return TemplateSummarizer().summarize(claim, flags, score)
+
+    def _to_response(
+        self,
+        claim: ExpenseClaim,
+        flags: list[AuditFlag] | None = None,
+    ) -> ClaimResponse:
+        stored_flags = flags
+        if stored_flags is None:
+            stored_flags = self.audit_flag_repo.list_by_claim(claim.id)
         return ClaimResponse(
             id=claim.id,
             employee_id=claim.employee_id,
@@ -161,7 +274,14 @@ class ExpenseAuditService:
             ai_summary=claim.ai_summary,
             receipt_path=claim.receipt_path,
             receipt_hash=claim.receipt_hash,
-            flags=[],
+            flags=[
+                ClaimFlagResponse(
+                    rule_code=flag.rule_code,
+                    severity=flag.severity,
+                    message=flag.message,
+                )
+                for flag in stored_flags
+            ],
             created_at=claim.created_at,
         )
 

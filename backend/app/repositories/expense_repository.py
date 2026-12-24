@@ -1,7 +1,11 @@
+from datetime import date
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.expense_claim import ExpenseClaim
+from app.rules.context import merchant_match_key
 
 
 class ExpenseRepository:
@@ -31,3 +35,42 @@ class ExpenseRepository:
             .order_by(ExpenseClaim.id)
         )
         return list(self.session.scalars(stmt).all())
+
+    def find_duplicates(
+        self,
+        employee_id: int,
+        merchant_key: str,
+        expense_date: date,
+        amount: Decimal,
+        receipt_hash: str | None,
+        exclude_claim_id: int | None,
+    ) -> list[ExpenseClaim]:
+        matches: list[ExpenseClaim] = []
+        for claim in self.list_by_employee(employee_id):
+            if claim.status == "REJECTED":
+                continue
+            if exclude_claim_id is not None and claim.id == exclude_claim_id:
+                continue
+            same_identity = (
+                merchant_match_key(claim.merchant) == merchant_key
+                and claim.expense_date == expense_date
+                and Decimal(str(claim.amount)) == Decimal(str(amount))
+            )
+            same_hash = bool(receipt_hash) and claim.receipt_hash == receipt_hash
+            if same_identity or same_hash:
+                matches.append(claim)
+        return matches
+
+    def list_same_day_merchant_claims(
+        self,
+        employee_id: int,
+        merchant_key: str,
+        expense_date: date,
+    ) -> list[ExpenseClaim]:
+        return [
+            claim
+            for claim in self.list_by_employee(employee_id)
+            if claim.status != "REJECTED"
+            and merchant_match_key(claim.merchant) == merchant_key
+            and claim.expense_date == expense_date
+        ]

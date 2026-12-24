@@ -9,6 +9,8 @@ from app.api.deps import get_ocr_reader
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.main import create_app
+from app.models.audit_flag import AuditFlag
+from app.models.claim_audit_log import ClaimAuditLog
 from app.models.expense_claim import ExpenseClaim
 from scripts.seed import seed_database
 
@@ -43,6 +45,12 @@ def _delete_claims(claim_ids: list[int]) -> None:
         return
     session = SessionLocal()
     try:
+        session.query(AuditFlag).filter(AuditFlag.claim_id.in_(claim_ids)).delete(
+            synchronize_session=False
+        )
+        session.query(ClaimAuditLog).filter(ClaimAuditLog.claim_id.in_(claim_ids)).delete(
+            synchronize_session=False
+        )
         session.query(ExpenseClaim).filter(ExpenseClaim.id.in_(claim_ids)).delete(
             synchronize_session=False
         )
@@ -80,7 +88,7 @@ def test_json_uber_sample_saves_submitted_claim(client: TestClient) -> None:
         assert response.status_code == 201
         body = response.json()
         created_ids.append(body["id"])
-        assert body["status"] == "SUBMITTED"
+        assert body["status"] == "AUTO_APPROVED"
         assert body["merchant"] == "Uber"
         assert body["amount"] == "1850.00"
         assert body["currency"] == "INR"
@@ -177,7 +185,7 @@ def test_multipart_sample_saves_path_and_hash(client: TestClient) -> None:
         assert response.status_code == 201
         body = response.json()
         created_ids.append(body["id"])
-        assert body["status"] == "SUBMITTED"
+        assert body["status"] == "AUTO_APPROVED"
         assert body["merchant"] == "Uber"
         assert body["receipt_path"]
         assert body["receipt_hash"]
