@@ -1,37 +1,184 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import {
+  ApiError,
+  getAuditLog,
+  getClaim,
+  listFlaggedClaims,
+  reviewClaim,
+} from "../api/client";
 import { clearSession, loadSession } from "../auth/session";
+import AuditLog from "../components/AuditLog";
+import ClaimDetail from "../components/ClaimDetail";
+import FlaggedQueue from "../components/FlaggedQueue";
+import ReviewForm from "../components/ReviewForm";
+
+function errorMessage(err) {
+  if (err instanceof ApiError) {
+    if (err.status === 0) {
+      return "Cannot reach the API";
+    }
+    if (err.status === 403) {
+      return "You cannot view this claim";
+    }
+    return err.message || "Request failed. Try again.";
+  }
+  return "Cannot reach the API";
+}
+
+function queueErrorMessage(err) {
+  if (err instanceof ApiError) {
+    if (err.status === 0) {
+      return "Cannot reach the API";
+    }
+    if (err.status === 403) {
+      return "You cannot view the flagged queue";
+    }
+    return err.message || "Request failed. Try again.";
+  }
+  return "Cannot reach the API";
+}
+
+function reviewErrorMessage(err) {
+  if (err instanceof ApiError) {
+    if (err.status === 0) {
+      return "Cannot reach the API";
+    }
+    if (err.status === 403) {
+      return "You cannot review this claim";
+    }
+    if (err.status === 409) {
+      return "This claim was already decided";
+    }
+    if (err.status === 422) {
+      return "A note is required";
+    }
+    return err.message || "Request failed. Try again.";
+  }
+  return "Cannot reach the API";
+}
 
 export default function ManagerHome() {
   const navigate = useNavigate();
   const user = loadSession();
+  const [claims, setClaims] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [auditEntries, setAuditEntries] = useState(null);
+  const [queueError, setQueueError] = useState("");
+  const [detailError, setDetailError] = useState("");
+  const [auditError, setAuditError] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [isAuditLoading, setIsAuditLoading] = useState(false);
+  const [isReviewing, setIsReviewing] = useState(false);
+
+  async function loadQueue() {
+    if (!user?.id) {
+      return;
+    }
+    try {
+      const rows = await listFlaggedClaims(user.id);
+      setClaims(Array.isArray(rows) ? rows : []);
+      setQueueError("");
+    } catch (err) {
+      setQueueError(queueErrorMessage(err));
+    }
+  }
+
+  useEffect(() => {
+    loadQueue();
+  }, [user?.id]);
 
   function handleLogout() {
     clearSession();
     navigate("/login", { replace: true });
   }
 
+  async function loadSelectedClaim(claimId) {
+    setSelectedId(claimId);
+    setIsDetailLoading(true);
+    setIsAuditLoading(true);
+    setDetailError("");
+    setAuditError("");
+    setReviewError("");
+
+    const [detailResult, auditResult] = await Promise.allSettled([
+      getClaim(claimId, user.id),
+      getAuditLog(claimId, user.id),
+    ]);
+
+    if (detailResult.status === "fulfilled") {
+      setDetail(detailResult.value);
+    } else {
+      setDetail(null);
+      setDetailError(errorMessage(detailResult.reason));
+    }
+
+    if (auditResult.status === "fulfilled") {
+      setAuditEntries(Array.isArray(auditResult.value) ? auditResult.value : []);
+    } else {
+      setAuditEntries(null);
+      setAuditError(errorMessage(auditResult.reason));
+    }
+
+    setIsDetailLoading(false);
+    setIsAuditLoading(false);
+  }
+
+  async function handleReview(decision, note) {
+    if (!selectedId) {
+      return false;
+    }
+    setIsReviewing(true);
+    setReviewError("");
+    try {
+      await reviewClaim(selectedId, user.id, decision, note);
+      await loadQueue();
+      await loadSelectedClaim(selectedId);
+      return true;
+    } catch (err) {
+      setReviewError(reviewErrorMessage(err));
+      if (err instanceof ApiError && err.status === 409) {
+        await loadQueue();
+      }
+      return false;
+    } finally {
+      setIsReviewing(false);
+    }
+  }
+
   return (
-    <main className="page-shell">
-      <section className="card">
-        <span className="badge badge-manager">MANAGER</span>
-        <h1>{user?.name}</h1>
-        <p className="subtitle">Manager workspace shell</p>
+    <main className="page-shell employee-shell">
+      <section className="card card-wide">
+        <div className="page-header">
+          <div>
+            <span className="badge badge-manager">MANAGER</span>
+            <h1>{user?.name}</h1>
+            <p className="subtitle">Review flagged claims and inspect audit history.</p>
+          </div>
+          <button className="btn btn-secondary btn-inline" type="button" onClick={handleLogout}>
+            Log out
+          </button>
+        </div>
 
-        <dl className="profile-grid">
-          <dt>Name</dt>
-          <dd>{user?.name}</dd>
-          <dt>Email</dt>
-          <dd>{user?.email}</dd>
-          <dt>Grade</dt>
-          <dd>{user?.grade}</dd>
-          <dt>Department</dt>
-          <dd>{user?.department}</dd>
-        </dl>
+        {queueError && (
+          <div className="error-banner" role="alert">
+            {queueError}
+          </div>
+        )}
 
-        <button className="btn btn-secondary" type="button" onClick={handleLogout}>
-          Log out
-        </button>
+        <FlaggedQueue claims={claims} selectedId={selectedId} onSelect={loadSelectedClaim} />
+        <ClaimDetail claim={detail} isLoading={isDetailLoading} error={detailError} />
+        <ReviewForm
+          claim={detail}
+          managerId={user?.id}
+          isSubmitting={isReviewing}
+          error={reviewError}
+          onReview={handleReview}
+        />
+        <AuditLog entries={auditEntries} isLoading={isAuditLoading} error={auditError} />
       </section>
     </main>
   );

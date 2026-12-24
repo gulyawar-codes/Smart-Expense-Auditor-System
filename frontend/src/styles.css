@@ -296,3 +296,38 @@ body {
 .summary-text {
   margin: 0;
 }
+
+.review-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-reject {
+  background-color: #b91c1c;
+}
+
+.btn-reject:hover:not(:disabled) {
+  background-color: #991b1b;
+}
+
+.btn-reject:disabled {
+  background-color: #fca5a5;
+}
+
+.audit-timeline {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.audit-timeline li {
+  margin-bottom: 12px;
+}
+
+.audit-time {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.audit-note {
+  margin-top: 4px;
+}

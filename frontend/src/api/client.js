@@ -121,3 +121,32 @@ export async function getClaim(claimId, viewerId) {
   });
   return requestJson(`/api/claims/${claimId}?${params.toString()}`);
 }
+
+export async function listFlaggedClaims(viewerId) {
+  const params = new URLSearchParams({
+    status: "FLAGGED_FOR_AUDIT",
+    viewer_id: String(viewerId),
+  });
+  return requestJson(`/api/claims?${params.toString()}`);
+}
+
+export async function reviewClaim(claimId, managerId, decision, note) {
+  return requestJson(`/api/claims/${claimId}/review`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      manager_id: managerId,
+      decision,
+      note,
+    }),
+  });
+}
+
+export async function getAuditLog(claimId, viewerId) {
+  const params = new URLSearchParams({
+    viewer_id: String(viewerId),
+  });
+  return requestJson(`/api/claims/${claimId}/audit-log?${params.toString()}`);
+}

@@ -43,10 +43,18 @@ export default function ClaimDetail({ claim, isLoading, error }) {
         <dd>
           {claim.currency} {claim.amount}
         </dd>
+        <dt>Category</dt>
+        <dd>{claim.category}</dd>
         <dt>Status</dt>
         <dd>{claim.status}</dd>
         <dt>Score</dt>
         <dd>{claim.risk_score}</dd>
+        {claim.raw_text ? (
+          <>
+            <dt>Raw text</dt>
+            <dd>{claim.raw_text}</dd>
+          </>
+        ) : null}
       </dl>
 
       <h3>Flags</h3>
