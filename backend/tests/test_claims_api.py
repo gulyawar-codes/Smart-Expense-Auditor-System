@@ -137,6 +137,7 @@ def test_unparsable_text_returns_422_and_inserts_nothing(client: TestClient) -> 
         json={"employee_id": 102, "raw_text": "this is not a receipt"},
     )
     assert response.status_code == 422
+    assert response.json()["detail"] == "Expense date not found"
     assert _count_claims() == before
 
 

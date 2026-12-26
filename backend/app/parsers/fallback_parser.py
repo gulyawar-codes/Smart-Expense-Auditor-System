@@ -21,6 +21,8 @@ class FallbackReceiptParser(IReceiptParser):
             )
             try:
                 return self.fallback.parse(raw_text)
+            except ReceiptParseError:
+                raise
             except Exception as fallback_exc:
                 raise ReceiptParseError(
                     "Receipt could not be parsed by primary or fallback parser"

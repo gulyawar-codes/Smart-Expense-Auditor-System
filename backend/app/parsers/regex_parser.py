@@ -10,10 +10,37 @@ from app.parsers.base import IReceiptParser, ReceiptParseError
 ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 DMY_DASH_DATE_RE = re.compile(r"\b(\d{2})-(\d{2})-(\d{4})\b")
 DMY_SLASH_DATE_RE = re.compile(r"\b(\d{2})/(\d{2})/(\d{4})\b")
+MONTH_NAME = (
+    r"Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|"
+    r"Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|"
+    r"Nov(?:ember)?|Dec(?:ember)?"
+)
+DMY_MON_DASH_DATE_RE = re.compile(
+    rf"\b(\d{{1,2}})-({MONTH_NAME})-(\d{{4}})\b",
+    re.IGNORECASE,
+)
+DMY_MON_SPACE_DATE_RE = re.compile(
+    rf"\b(\d{{1,2}})\s+({MONTH_NAME})\s+(\d{{4}})\b",
+    re.IGNORECASE,
+)
+MONTH_NUMBERS = {
+    "jan": "01",
+    "feb": "02",
+    "mar": "03",
+    "apr": "04",
+    "may": "05",
+    "jun": "06",
+    "jul": "07",
+    "aug": "08",
+    "sep": "09",
+    "oct": "10",
+    "nov": "11",
+    "dec": "12",
+}
 
 AMOUNT_NUMBER = r"-?(?:\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
 TOTAL_AMOUNT_RE = re.compile(
-    rf"(?:total|amount)\s*[:\-]?\s*(?:inr|rs\.?|₹|usd|\$)?\s*({AMOUNT_NUMBER})",
+    rf"\b(?:total(?:\s+paid)?|amount)\b\s*[:\-]?\s*(?:inr|rs\.?|₹|usd|\$)?\s*({AMOUNT_NUMBER})",
     re.IGNORECASE,
 )
 CURRENCY_AMOUNT_RE = re.compile(
@@ -59,7 +86,7 @@ RESTRICTED_HINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
 
 
 class RegexFallbackParser(IReceiptParser):
-    """Offline receipt parser. Dates in DD-MM-YYYY and DD/MM/YYYY are treated as DMY."""
+    """Offline receipt parser. Numeric DMY dates and month-name dates are accepted."""
 
     def parse(self, raw_text: str) -> ParsedReceipt:
         if raw_text is None or not str(raw_text).strip():
@@ -100,10 +127,48 @@ class RegexFallbackParser(IReceiptParser):
             day, month, year = slash_match.groups()
             return f"{year}-{month}-{day}", slash_match
 
+        month_dash_match = DMY_MON_DASH_DATE_RE.search(text)
+        if month_dash_match:
+            return self._normalize_month_name_date(month_dash_match), month_dash_match
+
+        month_space_match = DMY_MON_SPACE_DATE_RE.search(text)
+        if month_space_match:
+            return self._normalize_month_name_date(month_space_match), month_space_match
+
         raise ReceiptParseError("Expense date not found")
 
+    def _normalize_month_name_date(self, match: re.Match[str]) -> str:
+        day, month_name, year = match.groups()
+        month = MONTH_NUMBERS[month_name[:3].lower()]
+        return f"{year}-{month}-{int(day):02d}"
+
     def _extract_merchant(self, text: str, date_span: re.Match[str]) -> str:
-        prefix = text[: date_span.start()].strip(" \t-–—:")
+        merchant = self._clean_merchant(self._merchant_source(text, date_span))
+        if not merchant:
+            raise ReceiptParseError("Merchant not found")
+        if len(merchant) > MERCHANT_MAX_LENGTH:
+            raise ReceiptParseError(
+                f"Merchant exceeds {MERCHANT_MAX_LENGTH} characters"
+            )
+        return merchant.title()
+
+    def _merchant_source(self, text: str, date_span: re.Match[str]) -> str:
+        first_line = self._first_receipt_line(text)
+        first_line_start = text.find(first_line)
+        first_line_end = first_line_start + len(first_line)
+        if first_line_start <= date_span.start() < first_line_end:
+            return first_line[: date_span.start() - first_line_start]
+        return first_line
+
+    def _first_receipt_line(self, text: str) -> str:
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped:
+                return stripped
+        return text.strip()
+
+    def _clean_merchant(self, prefix: str) -> str:
+        prefix = prefix.strip(" \t-–—:")
         if " - " in prefix:
             prefix = prefix.split(" - ", 1)[0].strip()
 
@@ -113,14 +178,7 @@ class RegexFallbackParser(IReceiptParser):
         while tokens and tokens[-1].lower().strip("-:") in TRAILING_NOISE_TOKENS:
             tokens.pop()
 
-        merchant = " ".join(tokens).strip(" -:")
-        if not merchant:
-            raise ReceiptParseError("Merchant not found")
-        if len(merchant) > MERCHANT_MAX_LENGTH:
-            raise ReceiptParseError(
-                f"Merchant exceeds {MERCHANT_MAX_LENGTH} characters"
-            )
-        return merchant.title()
+        return " ".join(tokens).strip(" -:")
 
     def _extract_amount(self, text: str) -> Decimal:
         candidates = TOTAL_AMOUNT_RE.findall(text)

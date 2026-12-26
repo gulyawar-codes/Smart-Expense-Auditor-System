@@ -149,7 +149,7 @@ def test_regex_failure_after_llm_failure_raises_parse_error() -> None:
     primary = FakePrimaryParser(error=RuntimeError("provider down"))
     parser = FallbackReceiptParser(primary=primary, fallback=RegexFallbackParser())
 
-    with pytest.raises(ReceiptParseError):
+    with pytest.raises(ReceiptParseError, match="Expense date not found"):
         parser.parse("not a receipt")
 
 

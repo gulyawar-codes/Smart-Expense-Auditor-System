@@ -366,7 +366,13 @@ class ExpenseAuditService:
     def _parse_receipt(self, raw_text: str):
         try:
             return self.parser.parse(raw_text)
-        except (ReceiptParseError, ValidationError) as exc:
+        except ReceiptParseError as exc:
+            detail = str(exc).strip() or "Receipt could not be parsed"
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=detail,
+            ) from exc
+        except ValidationError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Receipt could not be parsed",

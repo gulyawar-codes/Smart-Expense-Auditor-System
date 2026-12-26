@@ -133,6 +133,48 @@ def test_dmy_date_normalizes_to_iso(parser: RegexFallbackParser) -> None:
     assert parsed.expense_date == date(2026, 12, 5)
 
 
+COPPER_SPOON_BILL = """The Copper Spoon (Demo)
+7 Sample Road, Jaipur 302000
+Restaurant Bill - Dinner
+Date: 12-Dec-2026 (Saturday)
+Red wine (bottle) 1 2,200.00
+Subtotal 5,240.00
+TOTAL PAID INR 5,502.00
+"""
+
+
+def test_month_name_dash_date_normalizes_to_iso(parser: RegexFallbackParser) -> None:
+    parsed = parser.parse("UBER TRIP - 12-Dec-2026 - Total INR 1850.00")
+
+    assert parsed.merchant == "Uber"
+    assert parsed.expense_date == date(2026, 12, 12)
+
+
+def test_month_name_space_date_normalizes_to_iso(parser: RegexFallbackParser) -> None:
+    parsed = parser.parse("UBER TRIP - 12 Dec 2026 - Total INR 1850.00")
+
+    assert parsed.merchant == "Uber"
+    assert parsed.expense_date == date(2026, 12, 12)
+
+
+def test_multiline_bill_uses_first_line_merchant_and_total_paid(
+    parser: RegexFallbackParser,
+) -> None:
+    parsed = parser.parse(COPPER_SPOON_BILL)
+
+    assert parsed.merchant == "The Copper Spoon (Demo)"
+    assert parsed.expense_date == date(2026, 12, 12)
+    assert parsed.amount == Decimal("5502.00")
+    assert parsed.currency == "INR"
+    assert parsed.category == Category.MEAL
+    assert parsed.detected_risk_hints == ["wine"]
+
+
+def test_missing_date_raises_expense_date_not_found(parser: RegexFallbackParser) -> None:
+    with pytest.raises(ReceiptParseError, match="Expense date not found"):
+        parser.parse("The Copper Spoon (Demo) - Total INR 5,502.00")
+
+
 def test_parser_modules_have_no_fastapi_or_sql_imports() -> None:
     forbidden = ("fastapi", "sqlalchemy", "app.db", "app.models")
     for source_file in PARSER_SOURCE_FILES:
