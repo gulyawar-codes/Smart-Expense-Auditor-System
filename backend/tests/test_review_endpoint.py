@@ -15,6 +15,7 @@ from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
+from app.repositories.receipt_repository import ReceiptRepository
 from app.rules.engine import build_default_engine
 from app.schemas.claims import ReviewRequest
 from app.scoring.risk_scorer import RiskScorer
@@ -96,12 +97,9 @@ def _claim_status(claim_id: int) -> str:
 
 
 def _submit(client: TestClient, employee_id: int, raw_text: str) -> dict:
-    response = client.post(
-        "/api/claims",
-        json={"employee_id": employee_id, "raw_text": raw_text},
-    )
-    assert response.status_code == 201
-    return response.json()
+    from tests.claim_submit import submit_claim
+
+    return submit_claim(client, employee_id, raw_text)
 
 
 @pytest.fixture
@@ -379,6 +377,7 @@ def test_audit_insert_failure_rolls_back_status(client: TestClient) -> None:
             policy_repo=PolicyRepository(session),
             audit_flag_repo=AuditFlagRepository(session),
             audit_log_repo=_FailingAuditLogRepository(session),
+            receipt_repo=ReceiptRepository(session),
         )
         with pytest.raises(Exception):
             service.review_claim(

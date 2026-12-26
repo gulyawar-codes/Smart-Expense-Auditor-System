@@ -261,13 +261,13 @@ body {
       <span><span class="lbl">owner</span>Kameshwaran</span>
       <span><span class="lbl">stack</span>React · FastAPI · PostgreSQL</span>
       <span><span class="lbl">principle</span>AI explains, rules decide</span>
-      <span><span class="lbl">updated</span>22 Dec 2026</span>
+      <span><span class="lbl">updated</span>26 Dec 2026</span>
       <span><span class="lbl">roadmap</span><a href="PROJ_Expense_Auditor_Roadmap.html">open roadmap</a></span>
     </div>
   </div>
 
   <div class="notice">
-    <strong>How to read this file.</strong> Each section has a diagram, an explanation of what the diagram shows, and a short summary. The ER diagram describes business relationships. The DB diagram describes how PostgreSQL stores and enforces those relationships. Delivery tickets live in the <a href="PROJ_Expense_Auditor_Roadmap.html">project roadmap</a>.
+    <strong>How to read this file.</strong> Each section has a diagram, an explanation of what the diagram shows, and a short summary. The diagrams describe the E05 required product: password and JWT login, the organisation model, date and reimbursement rules, reporting-manager review, and Finance review. E05 Future items are not included. The ER diagram describes business relationships. The DB diagram describes how PostgreSQL stores and enforces those relationships. Delivery tickets live in the <a href="PROJ_Expense_Auditor_Roadmap.html">project roadmap</a>.
   </div>
 
   <nav class="toc">
@@ -288,9 +288,14 @@ body {
       <div class="diagram-label">HLD · LAYERED REQUEST FLOW</div>
       <pre class="mermaid">
 flowchart TD
-  EmployeeOrManager[Employee or Manager] --> ReactUI[React Frontend]
+  Users[Employee, reporting manager, Finance, HR, MD] --> ReactUI[React Frontend]
   ReactUI --> FastAPI[FastAPI Routers]
+  FastAPI --> AuthService[AuthService JWT]
   FastAPI --> AuditService[ExpenseAuditService]
+  FastAPI --> FinanceService[FinanceService]
+  FastAPI --> EmployeeService[EmployeeService]
+  FastAPI --> PolicyService[PolicyService]
+  FastAPI --> NotificationService[NotificationService]
   FastAPI --> ReportService[ReportService]
   AuditService --> OcrReader[IOcrReader]
   OcrReader --> Tesseract[Tesseract OCR]
@@ -303,19 +308,25 @@ flowchart TD
   AuditService --> Summarizer[IAuditSummarizer]
   Summarizer --> GeminiOrTemplate[Gemini or Template Fallback]
   AuditService --> Repos[Repositories]
+  FinanceService --> Repos
+  EmployeeService --> Repos
+  PolicyService --> Repos
+  NotificationService --> Repos
   ReportService --> Repos
   Repos --> Postgres[(PostgreSQL)]
       </pre>
     </div>
     <div class="explain-title">EXPLANATION</div>
     <div class="explain">
-      The React UI is the only human entry point. It calls FastAPI over HTTP and never opens a database connection. FastAPI routers stay thin: they validate input and hand work to <strong>ExpenseAuditService</strong> or <strong>ReportService</strong>.
+      The React UI is the only human entry point. It calls FastAPI over HTTP and never opens a database connection. After login, every API call sends a JWT. FastAPI routers stay thin: they validate input, take the current user from the token, and hand work to a service.
       <ul>
-        <li><strong>Intake.</strong> Pasted text goes straight to <code>IReceiptParser</code>. A photo or PDF first goes through <code>IOcrReader</code>, then the same parser. Gemini is the default parser; regex takes over if AI is offline or returns invalid JSON.</li>
-        <li><strong>Decision.</strong> PolicyEngine runs every registered rule. RiskScorer turns triggered rules into a 0–100 score. ClaimStateMachine moves the claim to AUTO_APPROVED or FLAGGED_FOR_AUDIT. AI never chooses the status.</li>
+        <li><strong>Access.</strong> AuthService checks email and password and issues the JWT. EmployeeService lets HR manage employees. PolicyService lets a reporting manager edit existing limits and records each change.</li>
+        <li><strong>Intake.</strong> The UI uploads a photo or PDF. The server saves the file, extracts text with <code>IOcrReader</code> or a PDF reader, then runs <code>IReceiptParser</code>. Gemini is the default parser; regex takes over if AI is offline or returns invalid JSON. Parse pre-fills the form. The employee submits claimed fields. The server uses the stored parse result, never browser-sent parsed values. Tests may still parse JSON <code>raw_text</code>.</li>
+        <li><strong>Decision.</strong> The server blocks a future date and a date older than 60 days. PolicyEngine runs claimed-value rules, <code>LATE_SUBMISSION</code>, and receipt cross-check rules. RiskScorer turns triggered rules into a 0–100 score. A clean, parsed claim up to ₹1,000 becomes AUTO_APPROVED and notifies the reporting manager. Every other claim becomes FLAGGED_FOR_AUDIT. AI never chooses the status.</li>
+        <li><strong>Review.</strong> The claimant's reporting manager decides first. A clean claim up to ₹25,000 becomes MANAGER_APPROVED. A larger or risky claim becomes PENDING_FINANCE. FinanceService records FINANCE_APPROVED or REJECTED.</li>
         <li><strong>Explanation.</strong> IAuditSummarizer runs only when the score is above 0. The summary restates facts the rules already proved.</li>
-        <li><strong>Persistence.</strong> Repositories are the only code that talks to PostgreSQL. Claim, flags, status, and audit log commit in one transaction.</li>
-        <li><strong>Reports.</strong> ReportService reads aggregates for spend, flags, and turnaround. It does not change claim state. Export produces CSV, Excel, and PDF.</li>
+        <li><strong>Persistence.</strong> Repositories are the only code that talks to PostgreSQL. Claim, flags, status, payable snapshot, and audit log commit in one transaction.</li>
+        <li><strong>Reports and notifications.</strong> ReportService reads aggregates for spend, flags, and turnaround. Approved spend uses payable amounts and includes AUTO_APPROVED, MANAGER_APPROVED, and FINANCE_APPROVED. NotificationService reads recent claim events from the audit log.</li>
       </ul>
     </div>
     <div class="summary-title">SUMMARY</div>
@@ -323,9 +334,9 @@ flowchart TD
       <ul>
         <li>Four layers: React UI, FastAPI, domain plus AI/OCR adapters, PostgreSQL.</li>
         <li>Services depend on interfaces, so Gemini, regex, Tesseract, and templates can be swapped.</li>
-        <li>Rules decide compliance. AI reads receipts and writes short explanations.</li>
-        <li>OCR is an optional front door into the same parse-and-score pipeline as pasted text.</li>
-        <li>Analytics read the same database without rewriting the audit trail.</li>
+        <li>Rules and approval thresholds decide. AI reads receipts and writes short explanations.</li>
+        <li>JWT identifies the current user. Department, grade, role, and reporting manager stay separate.</li>
+        <li>Analytics and notifications read the same database without rewriting the audit trail.</li>
       </ul>
     </div>
   </section>
@@ -335,54 +346,69 @@ flowchart TD
       <span class="section-num">02</span>
       <span class="section-title">User Flow</span>
     </div>
-    <p class="prose">What an Employee and a Manager actually do in the app, from login through submit, review, audit history, and analytics.</p>
+    <p class="prose">What each signed-in role does, from password login through submit, reporting-manager review, Finance review, HR, audit history, and analytics.</p>
     <div class="diagram-wrap">
-      <div class="diagram-label">USER FLOW · EMPLOYEE AND MANAGER</div>
+      <div class="diagram-label">USER FLOW · E05 REQUIRED PATH</div>
       <pre class="mermaid">
 flowchart TD
-  Start[Open app] --> Login[Login by email]
-  Login --> RoleCheck{Role}
-  RoleCheck -->|Employee| EmpHome[Employee home]
-  EmpHome --> Submit[Paste text or upload receipt]
-  Submit --> Parse[OCR if file, then parse and validate]
-  Parse --> Rules[Run policy rules]
-  Rules --> Score{Risk score}
-  Score -->|0| AutoOk[AUTO_APPROVED]
-  Score -->|above 0| Flagged[FLAGGED_FOR_AUDIT]
-  Flagged --> Summary[AI or template summary]
-  AutoOk --> OwnClaims[View own claims]
+  Start[Open app] --> Login[Login with email and password]
+  Login --> Jwt[Store JWT]
+  Jwt --> Home{Home route}
+  Home -->|Employee| EmpHome[Employee home]
+  EmpHome --> Submit[Upload receipt file]
+  Submit --> Parse[POST /api/receipts/parse]
+  Parse --> Form[Review claimed fields]
+  Form --> Dates{Date valid}
+  Dates -->|future or older than 60 days| BlockedDate[Return error]
+  Dates -->|valid| Rules[Run rules and score]
+  Rules -->|clean parsed up to 1000| AutoOk[AUTO_APPROVED]
+  AutoOk --> Notify[Notify reporting manager]
+  Rules -->|otherwise| Flagged[FLAGGED_FOR_AUDIT]
+  Flagged --> Summary[Summary if score above 0]
+  Notify --> OwnClaims[View own claims]
   Summary --> OwnClaims
   EmpHome --> OwnClaims
-  OwnClaims --> SeeFlags[See flags and summary]
-  RoleCheck -->|Manager| MgrHome[Manager home]
-  MgrHome --> FlagList[View flagged claims]
-  FlagList --> Review[Approve or reject with note]
-  Review --> Guards{Guards pass}
-  Guards -->|yes| UpdateStatus[Update status and write audit log]
-  Guards -->|no| Blocked[Block self-approval or illegal jump]
-  MgrHome --> AuditView[View claim audit log]
-  MgrHome --> Analytics[View reports and export]
+  Home -->|has reports| MgrHome[Reporting manager home]
+  MgrHome --> Queue[Review reports claims]
+  Queue --> Review[Approve or reject with note]
+  Review -->|reject| Rejected[REJECTED]
+  Review -->|clean and up to 25000| MgrOk[MANAGER_APPROVED]
+  Review -->|risky or above 25000| Pending[PENDING_FINANCE]
+  Home -->|FINANCE| FinHome[Finance home]
+  FinHome --> FinQueue[Finance queue]
+  FinQueue --> FinDecide[Approve or reject with note]
+  FinDecide -->|approve| FinOk[FINANCE_APPROVED]
+  FinDecide -->|reject| Rejected
+  Home -->|HR_ADMIN| HrHome[HR home]
+  HrHome --> Manage[Add edit or deactivate employee]
+  Manage --> FinRole{Assign FINANCE}
+  FinRole -->|yes| MdWait[Wait for MD]
+  Home -->|MD| MdHome[MD home]
+  MdHome --> MdDecide[Approve or reject Finance role]
+  FinHome --> Analytics[View reports and export]
       </pre>
     </div>
     <div class="explain-title">EXPLANATION</div>
     <div class="explain">
-      Login uses a seeded employee email. The API returns the person and a role derived from grade. There is no password flow in this version.
+      Login uses email and password. The API returns a JWT. The current user comes from the token. Department, grade, roles, and reporting manager are separate. `MANAGER` is not an assigned role.
       <ul>
-        <li><strong>Employee.</strong> Can submit a claim by pasting receipt text or uploading a photo/PDF, then view only their own claims, flags, score, and summary. Employees cannot approve claims.</li>
-        <li><strong>Submit path.</strong> The system parses and validates the receipt, saves SUBMITTED, runs all rules, scores risk, then auto-approves or flags. Flagged claims always receive a summary.</li>
-        <li><strong>Manager / Auditor.</strong> Sees the flagged queue, reads flags and the summary, then approves or rejects. A note is mandatory on every decision.</li>
-        <li><strong>Guards.</strong> A manager cannot approve their own claim. A rejected or already decided claim cannot jump to another status. REJECTED is final.</li>
-        <li><strong>Audit and analytics.</strong> Any allowed user can open a claim history of actor, note, and time. Managers can open spend and flag reports and export them.</li>
+        <li><strong>Employee.</strong> Uploads a receipt file, reviews pre-filled claimed fields, sets No. of people, submits, then views only their own claims, payable amount, flags, score, and summary. Employees cannot approve claims.</li>
+        <li><strong>Submit path.</strong> A future date or a date older than 60 days is blocked. A date 31–60 days old is saved with `LATE_SUBMISSION`. A clean, parsed claim up to ₹1,000 is auto-approved and the reporting manager is notified. Every other claim goes to the reporting manager. A clean claim above ₹1,000 can have score 0 and no summary. Parse failure keeps the file and returns a warning, not 422.</li>
+        <li><strong>Reporting manager.</strong> Sees only claims from people who report to them. Approves or rejects with a note. A clean claim up to ₹25,000 becomes MANAGER_APPROVED. A larger or risky claim goes to Finance.</li>
+        <li><strong>Finance.</strong> A user with the FINANCE role reviews PENDING_FINANCE claims. Finance cannot decide their own claim or a claim they already approved as the reporting manager.</li>
+        <li><strong>HR and MD.</strong> HR adds, edits, and deactivates employees. Assigning FINANCE waits for MD approval.</li>
+        <li><strong>Guards.</strong> Only the claimant's reporting manager can review first. Self-approval and illegal status jumps are blocked. REJECTED is final.</li>
+        <li><strong>Audit, notifications, and analytics.</strong> Allowed users can open a claim history of actor, note, and time. The reporting manager sees auto-approval events. Finance can open spend and flag reports and export them.</li>
       </ul>
     </div>
     <div class="summary-title">SUMMARY</div>
     <div class="summary">
       <ul>
-        <li>Two roles: Employee submits and tracks; Manager reviews flagged claims.</li>
-        <li>Clean claims auto-approve. Any risk score above 0 sends the claim to audit.</li>
+        <li>Password and JWT login. Roles are EMPLOYEE, FINANCE, HR_ADMIN, and MD. A person is a reporting manager because others report to them.</li>
+        <li>Only a clean, parsed claim up to ₹1,000 auto-approves. Every other claim goes to the reporting manager.</li>
+        <li>A clean manager approval up to ₹25,000 can finish the claim. Larger or risky claims need Finance.</li>
         <li>Review requires a note and writes an audit row in the same transaction.</li>
-        <li>Self-approval and illegal status jumps are blocked.</li>
-        <li>Managers also use analytics and export for finance visibility.</li>
+        <li>Self-approval, another team's claims, and illegal status jumps are blocked.</li>
       </ul>
     </div>
   </section>
@@ -424,6 +450,12 @@ classDiagram
   class SplitTransactionRule
   class WeekendSpendRule
   class RestrictedItemRule
+  class LateSubmissionRule
+  class AmountMismatchRule
+  class DateMismatchRule
+  class MerchantMismatchRule
+  class CategoryMismatchRule
+  class ReceiptUnverifiedRule
   class PolicyEngine {
     +register()
     +run()
@@ -439,6 +471,24 @@ classDiagram
     +submitClaim()
     +reviewClaim()
     +getAuditLog()
+  }
+  class FinanceService {
+    +reviewClaim()
+  }
+  class EmployeeService {
+    +create()
+    +update()
+    +deactivate()
+  }
+  class PolicyService {
+    +updateLimit()
+  }
+  class NotificationService {
+    +listRecent()
+  }
+  class AuthService {
+    +login()
+    +currentUser()
   }
   class ReportService {
     +monthlySpend()
@@ -459,6 +509,12 @@ classDiagram
   BasePolicyRule <|-- SplitTransactionRule
   BasePolicyRule <|-- WeekendSpendRule
   BasePolicyRule <|-- RestrictedItemRule
+  BasePolicyRule <|-- LateSubmissionRule
+  BasePolicyRule <|-- AmountMismatchRule
+  BasePolicyRule <|-- DateMismatchRule
+  BasePolicyRule <|-- MerchantMismatchRule
+  BasePolicyRule <|-- CategoryMismatchRule
+  BasePolicyRule <|-- ReceiptUnverifiedRule
   PolicyEngine o-- BasePolicyRule
   ExpenseAuditService --> IReceiptParser
   ExpenseAuditService --> IOcrReader
@@ -470,6 +526,13 @@ classDiagram
   ExpenseAuditService --> EmployeeRepository
   ExpenseAuditService --> PolicyRepository
   ExpenseAuditService --> AuditLogRepository
+  FinanceService --> ExpenseRepository
+  FinanceService --> ClaimStateMachine
+  FinanceService --> AuditLogRepository
+  EmployeeService --> EmployeeRepository
+  PolicyService --> PolicyRepository
+  NotificationService --> AuditLogRepository
+  AuthService --> EmployeeRepository
   ReportService --> ExpenseRepository
       </pre>
     </div>
@@ -487,7 +550,7 @@ classDiagram
       <div class="pattern-card c3">
         <div class="pattern-label">PATTERN</div>
         <div class="pattern-name">State machine</div>
-        <div class="pattern-desc">ClaimStateMachine allows only the spec transitions and applies review guards before a status change.</div>
+        <div class="pattern-desc">ClaimStateMachine allows only the E05 transitions, including PENDING_FINANCE and FINANCE_APPROVED, and applies review guards before a status change.</div>
       </div>
       <div class="pattern-card c4">
         <div class="pattern-label">PATTERN</div>
@@ -504,18 +567,19 @@ classDiagram
     <div class="explain">
       <strong>ExpenseAuditService</strong> is the application orchestrator. It does not parse receipts itself, does not contain cap amounts, and does not write SQL. That split keeps each class on one job.
       <ul>
-        <li><strong>Open/Closed.</strong> Restricted-item checks live in RestrictedItemRule. Adding a late-claim rule means a new class plus <code>engine.register()</code>.</li>
+        <li><strong>Open/Closed.</strong> Restricted-item checks live in RestrictedItemRule. LateSubmissionRule is another registered class. A later rule is added the same way, without editing old rules.</li>
         <li><strong>Liskov / interfaces.</strong> Any IReceiptParser can replace another. Tests inject RegexFallbackParser or a fake parser.</li>
         <li><strong>Interface segregation.</strong> OCR, parse, and summarize are separate interfaces because they change for different reasons.</li>
         <li><strong>Dependency inversion.</strong> The service depends on IReceiptParser, not on the Gemini SDK.</li>
-        <li><strong>State.</strong> Review and auto-decision both go through ClaimStateMachine, so the API cannot invent a shortcut status.</li>
+        <li><strong>State.</strong> Auto-decision, reporting-manager review, and Finance review all go through ClaimStateMachine, so the API cannot invent a shortcut status.</li>
+        <li><strong>Auth.</strong> After JWT login, the current user comes from the token. Manager review checks <code>claimant.manager_id</code>. Finance, HR, and MD checks look for those roles.</li>
         <li><strong>ReportService</strong> is separate from claim decisions. Analytics stay read-only.</li>
       </ul>
     </div>
     <div class="summary-title">SUMMARY</div>
     <div class="summary">
       <ul>
-        <li>Core OOP surface: service, engine, five rules, scorer, state machine, adapters, repositories.</li>
+        <li>Core OOP surface: audit, finance, employee, policy, notification, and auth services; engine; claimed-value rules; late-submission rule; five receipt cross-check rules; scorer; state machine; adapters; repositories.</li>
         <li>Patterns: Strategy pipeline, Adapter + Fallback, State, Repository, Dependency Injection.</li>
         <li>SOLID shows up as small classes, constructor injection, and new rules without rewriting the engine.</li>
         <li>AI classes implement the same interfaces as offline fallbacks.</li>
@@ -529,21 +593,65 @@ classDiagram
       <span class="section-num">04</span>
       <span class="section-title">ER Diagram (PostgreSQL Schema)</span>
     </div>
-    <p class="prose">Conceptual model of the five spec tables, including OCR fields and audit history. This diagram answers which business objects exist and how they relate.</p>
+    <p class="prose">Conceptual model of the E05 required tables, including organisation, policy history, OCR fields, claimed and payable amounts, parsed receipt values, and audit history. This diagram answers which business objects exist and how they relate.</p>
     <div class="diagram-wrap">
       <div class="diagram-label">ERD · ENTITIES AND CARDINALITY</div>
       <pre class="mermaid">
 erDiagram
+  departments ||--o{ employees : employs
+  grades ||--o{ employees : grades
+  employees ||--o{ employees : reports_to
+  employees ||--o{ employee_roles : has
+  roles ||--o{ employee_roles : assigned
+  employees ||--o{ role_change_requests : subject
   employees ||--o{ expense_claims : submits
+  employees ||--o{ receipt_uploads : uploads
   employees ||--o{ claim_audit_log : acts
+  employees ||--o{ policy_limit_changes : edits
+  policy_limits ||--o{ policy_limit_changes : history
+  receipt_uploads ||--o| expense_claims : consumed_by
   expense_claims ||--o{ audit_flags : triggers
   expense_claims ||--o{ claim_audit_log : tracked_by
+  departments {
+    int id PK
+    string name
+    bool is_active
+  }
+  grades {
+    int id PK
+    string code
+    string name
+  }
+  roles {
+    int id PK
+    string code
+    string name
+  }
+  employee_roles {
+    int employee_id PK
+    int role_id PK
+  }
   employees {
     int id PK
     string name
     string email
+    string password_hash
+    bool is_active
+    string employee_code
+    string designation
+    int department_id FK
+    int grade_id FK
+    int manager_id FK
     string grade
     string department
+  }
+  role_change_requests {
+    int id PK
+    int employee_id FK
+    string role_code
+    int requested_by FK
+    string status
+    int decided_by FK
   }
   policy_limits {
     int id PK
@@ -552,20 +660,57 @@ erDiagram
     decimal max_amount
     bool allow_weekend
   }
+  policy_limit_changes {
+    int id PK
+    int policy_limit_id FK
+    int actor_id FK
+    decimal old_max_amount
+    decimal new_max_amount
+    bool old_allow_weekend
+    bool new_allow_weekend
+    string reason
+  }
   expense_claims {
     int id PK
     int employee_id FK
     string merchant
     date expense_date
     decimal amount
+    decimal payable_amount
+    text reimbursement_reason
     string currency
     string category
+    int no_of_people
+    string description
     text raw_text
+    int receipt_id
     string receipt_path
     string receipt_hash
+    string parse_status
+    string parsed_merchant
+    date parsed_expense_date
+    decimal parsed_amount
+    string parsed_category
     string status
     int risk_score
     text ai_summary
+    int manager_approved_by FK
+    datetime created_at
+  }
+  receipt_uploads {
+    int id PK
+    int employee_id FK
+    string source
+    string receipt_path
+    string receipt_hash
+    text raw_text
+    string parse_status
+    string parsed_merchant
+    date parsed_expense_date
+    decimal parsed_amount
+    string parsed_category
+    text parse_error
+    int consumed_claim_id
     datetime created_at
   }
   audit_flags {
@@ -590,22 +735,26 @@ erDiagram
     <div class="explain-title">EXPLANATION</div>
     <div class="explain">
       <ul>
-        <li><strong>employees</strong> stores identity and grade. Grade drives both role (Manager vs Employee) and which policy row applies.</li>
-        <li><strong>policy_limits</strong> is configuration, not a child of a claim. CategoryCapRule and WeekendSpendRule look up the row by employee grade plus claim category. There is no foreign key from expense_claims to policy_limits, because a claim stores the facts of the spend, not a frozen copy of the policy id.</li>
-        <li><strong>expense_claims</strong> is the centre of the model. One employee submits many claims. The row keeps parsed fields, original text, optional receipt path and hash, status, score, and summary.</li>
+        <li><strong>departments, grades, and roles</strong> keep organisation facts separate. Department is where the person works. Grade decides the policy row. Role decides what the person can do. `MANAGER` is not a stored role.</li>
+        <li><strong>employees</strong> stores identity, password hash, active flag, designation, employee code, and <code>manager_id</code>. Grade and department text stay in sync for policy lookup and reports. One employee can hold several roles through <code>employee_roles</code>.</li>
+        <li><strong>role_change_requests</strong> holds a pending Finance-role assignment until MD approves or rejects it.</li>
+        <li><strong>policy_limits</strong> is configuration, not a child of a claim. CategoryCapRule and WeekendSpendRule look up the row by employee grade plus claim category. There is no foreign key from expense_claims to policy_limits, because a claim stores a payable snapshot, not a frozen policy id.</li>
+        <li><strong>policy_limit_changes</strong> is append-only history of manager edits.</li>
+        <li><strong>receipt_uploads</strong> stores the file, hash, OCR text, parse status, and parser output. One employee can upload many receipts. A receipt is consumed by at most one claim.</li>
+        <li><strong>expense_claims</strong> is the centre of the model. One employee submits many claims. Claimed merchant, date, amount, category, and No. of people are the official values. Payable amount and reimbursement reason are stored at submit. Parsed receipt fields sit beside them for review. Status includes PENDING_FINANCE and FINANCE_APPROVED.</li>
         <li><strong>audit_flags</strong> records each rule that fired. One claim can have many flags. Flags explain the score; they are not the approval history.</li>
-        <li><strong>claim_audit_log</strong> records every status change. One claim has many log rows. Each row points at the actor employee, including the system actor used for auto-approve or auto-flag.</li>
+        <li><strong>claim_audit_log</strong> records every status change. One claim has many log rows. Each row points at the actor employee, including the system actor used for auto-approve or auto-flag. Notifications read recent rows from this log.</li>
         <li><strong>receipt_hash</strong> exists so the same image uploaded twice can be treated as a duplicate even when OCR text is not identical.</li>
       </ul>
     </div>
     <div class="summary-title">SUMMARY</div>
     <div class="summary">
       <ul>
-        <li>Five tables match the spec: employees, policy_limits, expense_claims, audit_flags, claim_audit_log.</li>
+        <li>Organisation tables keep department, grade, role, and reporting manager separate.</li>
         <li>One employee submits many claims. One claim has many flags and many audit rows.</li>
-        <li>Policy limits are looked up by grade and category.</li>
+        <li>Policy limits are looked up by grade and category. Edits are recorded in policy_limit_changes.</li>
         <li>Flags explain why a claim was scored. The audit log explains who changed status and why.</li>
-        <li>OCR metadata lives on the claim so file intake stays inside the same model.</li>
+        <li>Each new claim stores claimed amount, payable amount, and the reimbursement reason.</li>
       </ul>
     </div>
   </section>
@@ -615,23 +764,76 @@ erDiagram
       <span class="section-num">05</span>
       <span class="section-title">DB Diagram</span>
     </div>
-    <p class="prose">Physical PostgreSQL design: column types, primary and foreign keys, unique constraints, indexes, and the insert-only rule for the audit log. The ER diagram shows relationships. This diagram shows how the database will enforce them.</p>
+    <p class="prose">Physical PostgreSQL design for the E05 required schema: column types, primary and foreign keys, unique constraints, indexes, and the insert-only rule for the audit log. The ER diagram shows relationships. This diagram shows how the database will enforce them.</p>
     <div class="diagram-wrap">
       <div class="diagram-label">DB · KEYS, UNIQUES, AND INDEXES</div>
       <pre class="mermaid">
 flowchart LR
-  employees["employees PK id UNIQUE email"]
+  departments["departments PK id UNIQUE name"]
+  grades["grades PK id UNIQUE code"]
+  roles["roles PK id UNIQUE code"]
+  employees["employees PK id UNIQUE email UNIQUE employee_code"]
+  employee_roles["employee_roles PK employee_id plus role_id"]
+  role_change_requests["role_change_requests PK id FK employee_id"]
   policy_limits["policy_limits PK id UNIQUE grade plus category"]
+  policy_limit_changes["policy_limit_changes PK id FK policy_limit_id INSERT ONLY"]
   expense_claims["expense_claims PK id FK employee_id INDEX merchant date INDEX receipt_hash INDEX status"]
   audit_flags["audit_flags PK id FK claim_id"]
-  claim_audit_log["claim_audit_log PK id FK claim_id FK actor_id INSERT ONLY"]
+  claim_audit_log["claim_audit_log PK id FK claim_id FK actor_id INSERT ONLY INDEX timestamp"]
+  departments -->|department_id| employees
+  grades -->|grade_id| employees
+  employees -->|manager_id| employees
+  employees -->|employee_id| employee_roles
+  roles -->|role_id| employee_roles
+  employees -->|employee_id| role_change_requests
   employees -->|employee_id| expense_claims
   expense_claims -->|claim_id| audit_flags
   expense_claims -->|claim_id| claim_audit_log
   employees -->|actor_id| claim_audit_log
+  policy_limits -->|policy_limit_id| policy_limit_changes
   policy_limits -.->|lookup grade plus category| expense_claims
       </pre>
     </div>
+
+    <div class="table-name">departments</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>name</td><td>VARCHAR(80)</td><td>NOT NULL, UNIQUE</td></tr>
+        <tr><td>is_active</td><td>BOOLEAN</td><td>NOT NULL, default true</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">grades</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>code</td><td>VARCHAR(20)</td><td>NOT NULL, UNIQUE, CHECK in JUNIOR, SENIOR, MANAGER, DIRECTOR</td></tr>
+        <tr><td>name</td><td>VARCHAR(80)</td><td>NOT NULL</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">roles</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>code</td><td>VARCHAR(30)</td><td>NOT NULL, UNIQUE</td></tr>
+        <tr><td>name</td><td>VARCHAR(80)</td><td>NOT NULL</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">employee_roles</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>employee_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>role_id</td><td>INTEGER</td><td>NOT NULL, FK roles(id)</td></tr>
+        <tr><td>employee_id + role_id</td><td>—</td><td>PRIMARY KEY</td></tr>
+      </tbody>
+    </table>
 
     <div class="table-name">employees</div>
     <table class="schema-table">
@@ -640,8 +842,31 @@ flowchart LR
         <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
         <tr><td>name</td><td>VARCHAR(120)</td><td>NOT NULL</td></tr>
         <tr><td>email</td><td>VARCHAR(180)</td><td>NOT NULL, UNIQUE</td></tr>
-        <tr><td>grade</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in JUNIOR, SENIOR, MANAGER</td></tr>
-        <tr><td>department</td><td>VARCHAR(80)</td><td>NOT NULL</td></tr>
+        <tr><td>password_hash</td><td>VARCHAR(255)</td><td>NOT NULL after seed</td></tr>
+        <tr><td>is_active</td><td>BOOLEAN</td><td>NOT NULL, default true</td></tr>
+        <tr><td>employee_code</td><td>VARCHAR(20)</td><td>NOT NULL, UNIQUE</td></tr>
+        <tr><td>designation</td><td>VARCHAR(80)</td><td>NOT NULL</td></tr>
+        <tr><td>department_id</td><td>INTEGER</td><td>NOT NULL, FK departments(id)</td></tr>
+        <tr><td>grade_id</td><td>INTEGER</td><td>NOT NULL, FK grades(id)</td></tr>
+        <tr><td>manager_id</td><td>INTEGER</td><td>NULL, FK employees(id)</td></tr>
+        <tr><td>grade</td><td>VARCHAR(20)</td><td>NOT NULL, denormalised grade code kept in sync with grade_id</td></tr>
+        <tr><td>department</td><td>VARCHAR(80)</td><td>NOT NULL, kept in sync with departments.name</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">role_change_requests</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>employee_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>role_code</td><td>VARCHAR(30)</td><td>NOT NULL</td></tr>
+        <tr><td>requested_by</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>status</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in PENDING, APPROVED, REJECTED</td></tr>
+        <tr><td>decided_by</td><td>INTEGER</td><td>NULL, FK employees(id)</td></tr>
+        <tr><td>note</td><td>VARCHAR(500)</td><td>NULL</td></tr>
+        <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+        <tr><td>decided_at</td><td>TIMESTAMPTZ</td><td>NULL</td></tr>
       </tbody>
     </table>
 
@@ -651,10 +876,36 @@ flowchart LR
       <tbody>
         <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
         <tr><td>grade</td><td>VARCHAR(20)</td><td>NOT NULL</td></tr>
-        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in MEAL, TRAVEL, LODGING, SOFTWARE, OTHER</td></tr>
+        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in CAB_FUEL, FOOD, CLIENT_MEAL, TRAINING, BUSINESS, MISC</td></tr>
         <tr><td>max_amount</td><td>NUMERIC(12,2)</td><td>NOT NULL, CHECK max_amount &gt;= 0</td></tr>
         <tr><td>allow_weekend</td><td>BOOLEAN</td><td>NOT NULL</td></tr>
         <tr><td>grade + category</td><td>—</td><td>UNIQUE (grade, category)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">policy_limit_changes</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>policy_limit_id</td><td>INTEGER</td><td>NOT NULL, FK policy_limits(id), INDEX</td></tr>
+        <tr><td>actor_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>old_max_amount</td><td>NUMERIC(12,2)</td><td>NOT NULL</td></tr>
+        <tr><td>new_max_amount</td><td>NUMERIC(12,2)</td><td>NOT NULL</td></tr>
+        <tr><td>old_allow_weekend</td><td>BOOLEAN</td><td>NOT NULL</td></tr>
+        <tr><td>new_allow_weekend</td><td>BOOLEAN</td><td>NOT NULL</td></tr>
+        <tr><td>reason</td><td>VARCHAR(500)</td><td>NOT NULL</td></tr>
+        <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+        <tr><td>write policy</td><td>—</td><td>INSERT and SELECT only</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">schema_migrations</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>name</td><td>VARCHAR(100)</td><td>PRIMARY KEY</td></tr>
+        <tr><td>applied_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
       </tbody>
     </table>
 
@@ -666,17 +917,49 @@ flowchart LR
         <tr><td>employee_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
         <tr><td>merchant</td><td>VARCHAR(160)</td><td>NOT NULL</td></tr>
         <tr><td>expense_date</td><td>DATE</td><td>NOT NULL</td></tr>
-        <tr><td>amount</td><td>NUMERIC(12,2)</td><td>NOT NULL, CHECK amount &gt; 0</td></tr>
+        <tr><td>amount</td><td>NUMERIC(12,2)</td><td>NOT NULL, CHECK amount &gt; 0. This is the claimed amount</td></tr>
+        <tr><td>payable_amount</td><td>NUMERIC(12,2)</td><td>NULL for old claims; CHECK payable_amount IS NULL OR (payable_amount &gt;= 0 AND payable_amount &lt;= amount)</td></tr>
+        <tr><td>reimbursement_reason</td><td>TEXT</td><td>NULL for old claims; every new claim writes a value</td></tr>
         <tr><td>currency</td><td>CHAR(3)</td><td>NOT NULL, default INR</td></tr>
-        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL</td></tr>
-        <tr><td>raw_text</td><td>TEXT</td><td>NOT NULL</td></tr>
-        <tr><td>receipt_path</td><td>VARCHAR(400)</td><td>NULL when the claim was pasted text</td></tr>
-        <tr><td>receipt_hash</td><td>CHAR(64)</td><td>NULL for pasted text; INDEX for duplicate-image lookup</td></tr>
-        <tr><td>status</td><td>VARCHAR(30)</td><td>NOT NULL, INDEX, CHECK in the five claim statuses</td></tr>
+        <tr><td>category</td><td>VARCHAR(20)</td><td>NOT NULL, CHECK in the six reimbursement types</td></tr>
+        <tr><td>no_of_people</td><td>INTEGER</td><td>NOT NULL, CHECK &gt;= 1, default 1</td></tr>
+        <tr><td>description</td><td>VARCHAR(500)</td><td>NULL</td></tr>
+        <tr><td>raw_text</td><td>TEXT</td><td>NOT NULL; empty string allowed when OCR fails</td></tr>
+        <tr><td>receipt_id</td><td>INTEGER</td><td>FK receipt_uploads(id)</td></tr>
+        <tr><td>receipt_path</td><td>VARCHAR(400)</td><td>Copied from receipt_uploads</td></tr>
+        <tr><td>receipt_hash</td><td>CHAR(64)</td><td>INDEX for duplicate-image lookup</td></tr>
+        <tr><td>parse_status</td><td>VARCHAR(10)</td><td>NOT NULL, CHECK in PARSED, FAILED</td></tr>
+        <tr><td>parsed_merchant</td><td>VARCHAR(160)</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_expense_date</td><td>DATE</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_amount</td><td>NUMERIC(12,2)</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_category</td><td>VARCHAR(20)</td><td>NULL when parse failed</td></tr>
+        <tr><td>status</td><td>VARCHAR(30)</td><td>NOT NULL, INDEX, CHECK in SUBMITTED, AUTO_APPROVED, FLAGGED_FOR_AUDIT, MANAGER_APPROVED, PENDING_FINANCE, FINANCE_APPROVED, REJECTED</td></tr>
         <tr><td>risk_score</td><td>INTEGER</td><td>NOT NULL, CHECK 0 to 100</td></tr>
         <tr><td>ai_summary</td><td>TEXT</td><td>NULL when score is 0</td></tr>
+        <tr><td>manager_approved_by</td><td>INTEGER</td><td>NULL, FK employees(id)</td></tr>
         <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
         <tr><td>lookup index</td><td>—</td><td>INDEX (employee_id, merchant, expense_date) for duplicate and split rules</td></tr>
+      </tbody>
+    </table>
+
+    <div class="table-name">receipt_uploads</div>
+    <table class="schema-table">
+      <thead><tr><th>Column</th><th>Type</th><th>Constraints</th></tr></thead>
+      <tbody>
+        <tr><td>id</td><td>INTEGER</td><td>PRIMARY KEY, identity</td></tr>
+        <tr><td>employee_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
+        <tr><td>source</td><td>VARCHAR(10)</td><td>NOT NULL, CHECK in FILE, TEXT</td></tr>
+        <tr><td>receipt_path</td><td>VARCHAR(400)</td><td>NULL for JSON text parse</td></tr>
+        <tr><td>receipt_hash</td><td>CHAR(64)</td><td>NULL for JSON text parse</td></tr>
+        <tr><td>raw_text</td><td>TEXT</td><td>NOT NULL; empty string allowed when OCR fails</td></tr>
+        <tr><td>parse_status</td><td>VARCHAR(10)</td><td>NOT NULL, CHECK in PARSED, FAILED</td></tr>
+        <tr><td>parsed_merchant</td><td>VARCHAR(160)</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_expense_date</td><td>DATE</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_amount</td><td>NUMERIC(12,2)</td><td>NULL when parse failed</td></tr>
+        <tr><td>parsed_category</td><td>VARCHAR(20)</td><td>NULL when parse failed</td></tr>
+        <tr><td>parse_error</td><td>TEXT</td><td>NULL on success</td></tr>
+        <tr><td>consumed_claim_id</td><td>INTEGER</td><td>NULL until a claim uses this receipt</td></tr>
+        <tr><td>created_at</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
       </tbody>
     </table>
 
@@ -702,8 +985,8 @@ flowchart LR
         <tr><td>from_status</td><td>VARCHAR(30)</td><td>NULL on the first SUBMITTED insert</td></tr>
         <tr><td>to_status</td><td>VARCHAR(30)</td><td>NOT NULL</td></tr>
         <tr><td>actor_id</td><td>INTEGER</td><td>NOT NULL, FK employees(id)</td></tr>
-        <tr><td>note</td><td>TEXT</td><td>NOT NULL on manager decisions</td></tr>
-        <tr><td>timestamp</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now()</td></tr>
+        <tr><td>note</td><td>TEXT</td><td>NOT NULL on human decisions</td></tr>
+        <tr><td>timestamp</td><td>TIMESTAMPTZ</td><td>NOT NULL, default now(), INDEX with id for notifications</td></tr>
         <tr><td>write policy</td><td>—</td><td>Repository allows INSERT and SELECT only. No UPDATE or DELETE.</td></tr>
       </tbody>
     </table>
@@ -711,13 +994,14 @@ flowchart LR
     <div class="explain-title">EXPLANATION</div>
     <div class="explain">
       <ul>
-        <li>Primary keys are integer identities. Foreign keys stop a claim, flag, or log row from pointing at a missing employee or claim.</li>
-        <li>UNIQUE email makes login by email unambiguous. UNIQUE (grade, category) stops two conflicting caps for the same policy cell.</li>
-        <li>NUMERIC(12,2) stores money. TIMESTAMPTZ stores audit time with timezone.</li>
-        <li>CHECK constraints keep grade, category, status, severity, amount, and score inside the allowed sets even if a bug reaches SQL.</li>
-        <li>The composite index on employee, merchant, and date supports DuplicateClaimRule and SplitTransactionRule. The hash index supports duplicate-image detection. The status index supports the manager flagged queue.</li>
-        <li>policy_limits is drawn with a dashed lookup because it is joined in queries, not stored as a claim foreign key.</li>
-        <li>Immutability of claim_audit_log is an application rule on top of PostgreSQL: the table could technically be updated, so the repository never exposes update or delete.</li>
+        <li>Primary keys are integer identities. Foreign keys stop a claim, flag, log row, or organisation row from pointing at a missing parent.</li>
+        <li>UNIQUE email makes login unambiguous. UNIQUE employee_code identifies the person in HR screens. UNIQUE (grade, category) stops two conflicting caps for the same policy cell.</li>
+        <li>NUMERIC(12,2) stores money. TIMESTAMPTZ stores audit time with timezone. Passwords are stored only as hashes.</li>
+        <li>CHECK constraints keep grade, category, status, severity, amount, payable amount, and score inside the allowed sets even if a bug reaches SQL.</li>
+        <li>The composite index on employee, merchant, and date supports DuplicateClaimRule and SplitTransactionRule. The hash index supports duplicate-image detection. The status index supports the manager and Finance queues. The audit-log timestamp index supports notifications.</li>
+        <li>policy_limits is drawn with a dashed lookup because it is joined in queries, not stored as a claim foreign key. New claims store payable_amount from that lookup.</li>
+        <li>Immutability of claim_audit_log and policy_limit_changes is an application rule on top of PostgreSQL: those repositories never expose update or delete.</li>
+        <li>schema_migrations records one-time E05 data changes so a repeated migration does not overwrite edited policy rows.</li>
       </ul>
     </div>
     <div class="summary-title">SUMMARY</div>
@@ -725,16 +1009,16 @@ flowchart LR
       <ul>
         <li>ER diagram = business entities and cardinality. DB diagram = PostgreSQL types, keys, indexes, and checks.</li>
         <li>Integrity comes from PK, FK, UNIQUE, and CHECK constraints.</li>
-        <li>Query speed for fraud rules and the review queue comes from three targeted indexes.</li>
-        <li>Money is NUMERIC. Time is TIMESTAMPTZ.</li>
-        <li>Audit history is insert-only at the repository boundary.</li>
+        <li>Query speed for fraud rules, review queues, and notifications comes from targeted indexes.</li>
+        <li>Money is NUMERIC. Time is TIMESTAMPTZ. Passwords are hashes.</li>
+        <li>Audit history and policy-change history are insert-only at the repository boundary.</li>
       </ul>
     </div>
   </section>
 
   <div class="doc-footer">
     <span>SMART EXPENSE AUDITOR · ARCHITECTURE PACK</span>
-    <span><a href="PROJ_Expense_Auditor_Roadmap.html">Project roadmap</a> · Kameshwaran · 22 Dec 2026</span>
+    <span><a href="PROJ_Expense_Auditor_Roadmap.html">Project roadmap</a> · Kameshwaran · 26 Dec 2026</span>
   </div>
 
 </div>

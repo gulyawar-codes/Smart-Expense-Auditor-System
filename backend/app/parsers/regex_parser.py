@@ -65,10 +65,11 @@ TRAILING_NOISE_TOKENS = {
 }
 
 CATEGORY_KEYWORDS: tuple[tuple[Category, tuple[str, ...]], ...] = (
-    (Category.TRAVEL, ("uber", "ola", "taxi", "cab")),
-    (Category.MEAL, ("cafe", "restaurant", "meal", "dinner", "lunch")),
-    (Category.LODGING, ("hotel", "lodging", "stay")),
-    (Category.SOFTWARE, ("github", "software", "subscription")),
+    (Category.CLIENT_MEAL, ("client lunch", "client dinner", "client meal")),
+    (Category.CAB_FUEL, ("uber", "ola", "taxi", "cab", "fuel", "petrol", "diesel")),
+    (Category.FOOD, ("cafe", "restaurant", "meal", "dinner", "lunch", "food")),
+    (Category.TRAINING, ("training", "certification", "course", "udemy", "exam")),
+    (Category.BUSINESS, ("hotel", "lodging", "stay", "github", "software", "subscription")),
 )
 
 RESTRICTED_HINTS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -207,7 +208,7 @@ class RegexFallbackParser(IReceiptParser):
             for keyword in keywords:
                 if re.search(rf"\b{re.escape(keyword)}\b", text, re.IGNORECASE):
                     return category
-        return Category.OTHER
+        return Category.MISC
 
     def _detect_risk_hints(self, text: str) -> list[str]:
         hints: list[str] = []

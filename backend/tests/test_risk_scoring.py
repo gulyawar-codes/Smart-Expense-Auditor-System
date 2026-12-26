@@ -13,6 +13,11 @@ def test_each_rule_weight() -> None:
     assert scorer.score([_flag("SPLIT_TRANSACTION")]) == 50
     assert scorer.score([_flag("WEEKEND_SPEND")]) == 10
     assert scorer.score([_flag("RESTRICTED_ITEM")]) == 25
+    assert scorer.score([_flag("AMOUNT_MISMATCH")]) == 40
+    assert scorer.score([_flag("DATE_MISMATCH")]) == 35
+    assert scorer.score([_flag("MERCHANT_MISMATCH")]) == 20
+    assert scorer.score([_flag("CATEGORY_MISMATCH")]) == 10
+    assert scorer.score([_flag("RECEIPT_UNVERIFIED")]) == 25
 
 
 def test_two_flags_are_summed() -> None:

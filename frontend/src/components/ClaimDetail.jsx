@@ -1,3 +1,5 @@
+import { categoryLabel } from "../categories";
+
 export default function ClaimDetail({ claim, isLoading, error }) {
   if (isLoading) {
     return (
@@ -43,12 +45,36 @@ export default function ClaimDetail({ claim, isLoading, error }) {
         <dd>
           {claim.currency} {claim.amount}
         </dd>
-        <dt>Category</dt>
-        <dd>{claim.category}</dd>
+        <dt>Type</dt>
+        <dd>{categoryLabel(claim.category)}</dd>
+        <dt>No. of people</dt>
+        <dd>{claim.no_of_people || 1}</dd>
+        {claim.description ? (
+          <>
+            <dt>Description</dt>
+            <dd>{claim.description}</dd>
+          </>
+        ) : null}
         <dt>Status</dt>
         <dd>{claim.status}</dd>
         <dt>Score</dt>
         <dd>{claim.risk_score}</dd>
+        <dt>Receipt parse</dt>
+        <dd>{claim.parse_status || "PARSED"}</dd>
+        {claim.parsed_merchant ? (
+          <>
+            <dt>Receipt merchant</dt>
+            <dd>{claim.parsed_merchant}</dd>
+            <dt>Receipt date</dt>
+            <dd>{claim.parsed_expense_date}</dd>
+            <dt>Receipt amount</dt>
+            <dd>
+              {claim.currency} {claim.parsed_amount}
+            </dd>
+            <dt>Receipt type</dt>
+            <dd>{categoryLabel(claim.parsed_category)}</dd>
+          </>
+        ) : null}
         {claim.raw_text ? (
           <>
             <dt>Raw text</dt>

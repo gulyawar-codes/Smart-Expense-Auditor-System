@@ -30,6 +30,7 @@ class IngestedReceipt:
     raw_text: str
     receipt_path: str
     receipt_hash: str
+    extract_error: str | None = None
 
 
 def sha256_file_bytes(data: bytes) -> str:
@@ -79,21 +80,22 @@ def ingest_receipt_file(
     receipt_path = save_upload(data, suffix, target_dir)
     stored_file = resolve_upload_dir(target_dir) / Path(receipt_path).name
 
+    extract_error: str | None = None
     try:
         if suffix == ".pdf":
             raw_text = _extract_pdf_text(data)
         else:
             reader = ocr_reader or TesseractOcrReader(active_settings.tesseract_cmd)
             raw_text = reader.read(str(stored_file))
-    except Exception:
-        if stored_file.exists():
-            stored_file.unlink()
-        raise
+    except Exception as exc:
+        raw_text = ""
+        extract_error = str(exc).strip() or "Could not read receipt text"
 
     return IngestedReceipt(
         raw_text=raw_text,
         receipt_path=receipt_path,
         receipt_hash=receipt_hash,
+        extract_error=extract_error,
     )
 
 

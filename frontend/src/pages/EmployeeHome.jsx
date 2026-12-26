@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { ApiError, getClaim, listClaims, submitClaimFile, submitClaimText } from "../api/client";
+import {
+  ApiError,
+  getClaim,
+  listClaims,
+  parseReceiptFile,
+  submitClaim,
+} from "../api/client";
 import { clearSession, loadSession } from "../auth/session";
 import ClaimDetail from "../components/ClaimDetail";
 import ClaimList from "../components/ClaimList";
@@ -27,7 +33,10 @@ export default function EmployeeHome() {
   const [submitError, setSubmitError] = useState("");
   const [detailError, setDetailError] = useState("");
   const [submitResult, setSubmitResult] = useState(null);
+  const [parseWarning, setParseWarning] = useState("");
+  const [receiptId, setReceiptId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isParsing, setIsParsing] = useState(false);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
 
   async function loadClaims() {
@@ -52,29 +61,36 @@ export default function EmployeeHome() {
     navigate("/login", { replace: true });
   }
 
-  async function handleSubmitText(rawText) {
-    setIsSubmitting(true);
+  async function handleParseResult(loader) {
+    setIsParsing(true);
     setSubmitError("");
+    setParseWarning("");
     try {
-      const created = await submitClaimText(user.id, rawText);
-      setSubmitResult(created);
-      await loadClaims();
-      await handleSelectClaim(created.id);
-      return true;
+      const parsed = await loader();
+      setReceiptId(parsed.receipt_id);
+      setParseWarning(parsed.warning || "");
+      return parsed;
     } catch (err) {
+      setReceiptId(null);
       setSubmitError(errorMessage(err));
-      return false;
+      return null;
     } finally {
-      setIsSubmitting(false);
+      setIsParsing(false);
     }
   }
 
-  async function handleSubmitFile(file) {
+  async function handleParseFile(file) {
+    return handleParseResult(() => parseReceiptFile(user.id, file));
+  }
+
+  async function handleSubmitClaim(payload) {
     setIsSubmitting(true);
     setSubmitError("");
     try {
-      const created = await submitClaimFile(user.id, file);
+      const created = await submitClaim(user.id, payload);
       setSubmitResult(created);
+      setReceiptId(null);
+      setParseWarning("");
       await loadClaims();
       await handleSelectClaim(created.id);
       return true;
@@ -108,7 +124,7 @@ export default function EmployeeHome() {
           <div>
             <span className="badge">EMPLOYEE</span>
             <h1>{user?.name}</h1>
-            <p className="subtitle">Submit receipts and review your own claims.</p>
+            <p className="subtitle">Upload a receipt, confirm the claim fields, and submit.</p>
           </div>
           <button className="btn btn-secondary btn-inline" type="button" onClick={handleLogout}>
             Log out
@@ -134,8 +150,11 @@ export default function EmployeeHome() {
 
         <ClaimSubmitForm
           isSubmitting={isSubmitting}
-          onSubmitText={handleSubmitText}
-          onSubmitFile={handleSubmitFile}
+          isParsing={isParsing}
+          parseWarning={parseWarning}
+          receiptId={receiptId}
+          onParseFile={handleParseFile}
+          onSubmitClaim={handleSubmitClaim}
         />
         <ClaimList claims={claims} selectedId={selectedId} onSelect={handleSelectClaim} />
         <ClaimDetail claim={detail} isLoading={isDetailLoading} error={detailError} />

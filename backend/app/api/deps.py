@@ -10,6 +10,7 @@ from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
+from app.repositories.receipt_repository import ReceiptRepository
 from app.repositories.report_repository import ReportRepository
 from app.rules.engine import build_default_engine
 from app.scoring.risk_scorer import RiskScorer
@@ -30,6 +31,10 @@ def get_expense_repository(db: Session = Depends(get_db)) -> ExpenseRepository:
 
 def get_policy_repository(db: Session = Depends(get_db)) -> PolicyRepository:
     return PolicyRepository(db)
+
+
+def get_receipt_repository(db: Session = Depends(get_db)) -> ReceiptRepository:
+    return ReceiptRepository(db)
 
 
 def get_audit_flag_repository(db: Session = Depends(get_db)) -> AuditFlagRepository:
@@ -93,6 +98,7 @@ def get_expense_audit_service(
     policy_repo: PolicyRepository = Depends(get_policy_repository),
     audit_flag_repo: AuditFlagRepository = Depends(get_audit_flag_repository),
     audit_log_repo: AuditLogRepository = Depends(get_audit_log_repository),
+    receipt_repo: ReceiptRepository = Depends(get_receipt_repository),
 ) -> ExpenseAuditService:
     return ExpenseAuditService(
         session=db,
@@ -106,6 +112,7 @@ def get_expense_audit_service(
         policy_repo=policy_repo,
         audit_flag_repo=audit_flag_repo,
         audit_log_repo=audit_log_repo,
+        receipt_repo=receipt_repo,
     )
 
 

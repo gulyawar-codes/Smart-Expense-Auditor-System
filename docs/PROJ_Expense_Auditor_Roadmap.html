@@ -421,9 +421,9 @@ pre.branch-map {
       <div class="meta-row">
         <span><span class="lbl">owner</span>Kameshwaran</span>
         <span><span class="lbl">team</span>You + AI</span>
-        <span><span class="lbl">duration</span>7 days · AI-assisted</span>
+        <span><span class="lbl">duration</span>E01–E04, then E05 · AI-assisted</span>
         <span><span class="lbl">tickets</span>PROJ</span>
-        <span><span class="lbl">updated</span>22 Dec 2026</span>
+        <span><span class="lbl">updated</span>26 Dec 2026</span>
         <span><span class="lbl">architecture</span><a href="PROJ_Expense_Auditor_Architecture.html">open diagrams</a></span>
       </div>
     </div>
@@ -455,32 +455,32 @@ pre.branch-map {
       <span class="section-title">System context</span>
     </div>
     <p class="prose">
-      A web app that checks employee expense claims quickly and fairly. Employees paste receipt text or upload a photo/PDF. The backend extracts structured data, runs grade-based policy and fraud rules, scores risk, auto-approves clean claims, and sends suspicious claims to a manager. Every status change is written to an insert-only audit log. Finance can view spend trends and export evidence.
+      A web app that checks employee expense claims quickly and fairly. Users sign in with email and password. Employees upload a photo/PDF receipt. The backend extracts and parses the file, pre-fills the claim form, then scores the claimed values and cross-checks them against the stored receipt. A clean, parsed claim up to ₹1,000 auto-approves and notifies the reporting manager. Every other claim goes to that reporting manager. A clean claim up to ₹25,000 can finish there. Larger or risky claims go to Finance. Every status change is written to an insert-only audit log. Finance can view spend trends and export evidence. HR manages employees. Department, grade, role, and reporting manager stay separate.
     </p>
     <div class="context-grid">
       <div class="ctx-card c1">
         <div class="ctx-label">LAYER 01 · UI</div>
         <div class="ctx-title">React Frontend</div>
         <div class="ctx-tech">React · role routes · fetch API</div>
-        <div class="ctx-desc">Email login, employee claim submit and history, manager review queue, audit trail, analytics and export. The UI never talks to PostgreSQL.</div>
+        <div class="ctx-desc">Password login, employee claim submit and history, reporting-manager review, Finance review, HR employee management, MD role approval, notifications, audit trail, analytics and export. The UI never talks to PostgreSQL.</div>
       </div>
       <div class="ctx-card c2">
         <div class="ctx-label">LAYER 02 · API</div>
         <div class="ctx-title">FastAPI Backend</div>
         <div class="ctx-tech">Python 3.11+ · FastAPI · Swagger · Pydantic</div>
-        <div class="ctx-desc">Routers call ExpenseAuditService and ReportService. Transactions wrap claim, flags, status, and audit log writes.</div>
+        <div class="ctx-desc">Routers take the current user from a JWT and call the audit, finance, employee, policy, notification, and report services. Transactions wrap claim, flags, status, and audit log writes.</div>
       </div>
       <div class="ctx-card c3">
         <div class="ctx-label">LAYER 03 · DOMAIN + AI</div>
         <div class="ctx-title">Policy, Workflow, Adapters</div>
         <div class="ctx-tech">Rule pipeline · state machine · OCR · LLM fallback</div>
-        <div class="ctx-desc">Five policy rules, 0–100 risk score, guarded claim statuses, Tesseract OCR, Gemini parsers and summarizers with offline fallbacks.</div>
+        <div class="ctx-desc">Claimed-value rules, late-submission rule, and five receipt cross-check rules, 0–100 risk score, ₹1,000 auto-approval, ₹25,000 clean manager approval, Finance review, Tesseract OCR, Gemini parsers and summarizers with offline fallbacks.</div>
       </div>
       <div class="ctx-card c4">
         <div class="ctx-label">LAYER 04 · DATA</div>
         <div class="ctx-title">PostgreSQL</div>
         <div class="ctx-tech">SQLAlchemy · repositories · NUMERIC money</div>
-        <div class="ctx-desc">employees, policy_limits, expense_claims, audit_flags, claim_audit_log. Limits are seeded and editable in the database.</div>
+        <div class="ctx-desc">Organisation tables, employees, policy_limits, policy_limit_changes, receipt_uploads, expense_claims, audit_flags, claim_audit_log. Limits are seeded and a manager can edit them with a change history.</div>
       </div>
     </div>
   </div>
@@ -509,7 +509,7 @@ pre.branch-map {
       <div class="mock-card">
         <div class="mock-tag">OFFLINE · OCR</div>
         <div class="mock-what">Tesseract reader</div>
-        <div class="mock-how">Photo or PDF becomes raw text, then enters the same IReceiptParser pipeline as pasted text. File path and SHA-256 hash are stored.</div>
+        <div class="mock-how">Photo or PDF becomes raw text, then enters IReceiptParser. File path, SHA-256 hash, and parsed fields are stored on receipt_uploads. The UI requires a file. Tests may still parse JSON raw_text.</div>
         <div class="mock-swap">→ optional later: GeminiVisionOcrReader behind the same IOcrReader interface</div>
       </div>
       <div class="mock-card">
@@ -544,21 +544,21 @@ pre.branch-map {
       <div class="adl-id">ADL-03</div>
       <div class="adl-body">
         <div class="adl-decision">Policy limits live in policy_limits and are seeded</div>
-        <div class="adl-rationale">Caps and weekend flags differ by grade and category. Storing them in the database keeps rules free of hardcoded amounts.</div>
+        <div class="adl-rationale">Caps and weekend flags differ by grade and category. Storing them in the database keeps rules free of hardcoded amounts. E05 lets a manager edit an existing row and records each change. Reseeding keeps edited rows.</div>
       </div>
     </div>
     <div class="adl-row">
       <div class="adl-id">ADL-04</div>
       <div class="adl-body">
-        <div class="adl-decision">Email login from seed data; no password auth this week</div>
-        <div class="adl-rationale">The spec identifies the user by employee email via POST /api/auth/login. Role comes from the employee grade.</div>
+        <div class="adl-decision">E01–E04 used email login; E05 replaces it with password and JWT</div>
+        <div class="adl-rationale">The original spec identified the user by employee email. E05 requires POST /api/auth/login with email and password, a JWT on later calls, and the current user from the token. Department, grade, role, and reporting manager stay separate. MANAGER is not an assigned role.</div>
       </div>
     </div>
     <div class="adl-row">
       <div class="adl-id">ADL-05</div>
       <div class="adl-body">
-        <div class="adl-decision">OCR text feeds the same IReceiptParser as pasted text</div>
-        <div class="adl-rationale">One parse-validate-score pipeline. Upload is only an extra way to obtain raw_text.</div>
+        <div class="adl-decision">OCR text feeds IReceiptParser; the employee then submits claimed fields</div>
+        <div class="adl-rationale">Parse assists the form. The server stores the parse result. PolicyEngine scores claimed values and cross-checks them against the receipt. The browser never sends trusted parsed values.</div>
       </div>
     </div>
     <div class="adl-row">
@@ -593,7 +593,7 @@ pre.branch-map {
       <div class="adl-id">ADL-10</div>
       <div class="adl-body">
         <div class="adl-decision">React + FastAPI is the product UI</div>
-        <div class="adl-rationale">The spec still lists Reports (CLI). This week covers reports through APIs, file export, and the React analytics page. A CLI wrapper is out of the 7-day cut.</div>
+        <div class="adl-rationale">The spec still lists Reports (CLI). Reports are delivered through APIs, file export, and the React analytics page. A CLI wrapper is out of scope.</div>
       </div>
     </div>
     <div class="adl-row">
@@ -607,7 +607,28 @@ pre.branch-map {
       <div class="adl-id">ADL-12</div>
       <div class="adl-body">
         <div class="adl-decision">Upgrade the previous CLI/SQLite plan to FastAPI, React, PostgreSQL, and OCR</div>
-        <div class="adl-rationale">Keep the earlier domain design: five rules, state machine, repositories, fallback AI, seed data, and demo scenarios. Replace Typer and SQLite because spec v3 requires a web stack.</div>
+        <div class="adl-rationale">Keep the earlier domain design: rule engine, state machine, repositories, fallback AI, seed data, and demo scenarios. Replace Typer and SQLite because spec v3 requires a web stack. E05 extends that design with date rules, reimbursement limits, Finance review, JWT, and the organisation model.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-13</div>
+      <div class="adl-body">
+        <div class="adl-decision">Auto-approve only a clean, parsed claim up to ₹1,000</div>
+        <div class="adl-rationale">A clean claim above ₹1,000 stays in the reporting-manager queue with score 0. Auto-approval notifies the reporting manager.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-14</div>
+      <div class="adl-body">
+        <div class="adl-decision">A reporting manager can finish a clean claim up to ₹25,000</div>
+        <div class="adl-rationale">A larger claim, or any claim with risk above 0, goes to PENDING_FINANCE. Finance cannot decide its own claim or a claim it already approved as manager.</div>
+      </div>
+    </div>
+    <div class="adl-row">
+      <div class="adl-id">ADL-15</div>
+      <div class="adl-body">
+        <div class="adl-decision">HR manages employees; Finance-role changes wait for MD</div>
+        <div class="adl-rationale">Employees are deactivated, never deleted. Changing a reporting manager moves that employee's pending claims.</div>
       </div>
     </div>
   </div>
@@ -641,13 +662,29 @@ pre.branch-map {
       │    ├── task/PROJ-303-flagged-and-audit-api    ← from PROJ-302
       │    ├── task/PROJ-304-employee-ui
       │    └── task/PROJ-305-manager-ui               ← from PROJ-303
-      └── epic/PROJ-400-analytics-demo
+      ├── epic/PROJ-400-analytics-hardening-and-demo
            ├── task/PROJ-401-report-aggregates
            ├── task/PROJ-402-report-exports           ← from PROJ-401
            ├── task/PROJ-403-analytics-page           ← from PROJ-401
            ├── task/PROJ-404-core-tests
            ├── task/PROJ-405-readme-demo              ← from PROJ-403
-           └── task/PROJ-406-demo-rehearsal           ← from PROJ-405</pre>
+           ├── task/PROJ-406-demo-rehearsal           ← from PROJ-405
+           └── task/PROJ-407-hybrid-claim-flow
+
+      └── epic/PROJ-500-reimbursement-finance-review
+           ├── task/PROJ-501-claim-date-rules
+           ├── task/PROJ-502-auto-approval-limit ← from PROJ-501
+           ├── task/PROJ-503-company-reimbursement-limits ← from PROJ-502
+           ├── task/PROJ-504-policy-settings ← from PROJ-503
+           ├── task/PROJ-505-finance-review ← from PROJ-504
+           ├── task/PROJ-511-jwt-authentication ← from PROJ-505
+           ├── task/PROJ-512-organisation-model ← from PROJ-511
+           ├── task/PROJ-513-hr-employee-management ← from PROJ-512
+           ├── task/PROJ-509-in-app-notifications ← from PROJ-513
+           ├── task/PROJ-506-home-claim-profile ← from PROJ-505 (optional)
+           ├── task/PROJ-507-high-risk-reason ← from PROJ-505 (optional)
+           ├── task/PROJ-508-post-approval-audit ← from PROJ-505 (optional)
+           └── task/PROJ-510-regression-readme-demo ← from PROJ-509</pre>
     <ul class="rule-list">
       <li>Never commit directly to main, develop, or an epic branch.</li>
       <li>Task PRs squash-merge into the epic. Epic PRs regular-merge into develop.</li>
@@ -655,7 +692,7 @@ pre.branch-map {
       <li>Commit and PR title: <code>feat: implement email login (PROJ-105)</code></li>
       <li>Sync an epic with develop by merge, never rebase.</li>
       <li>Solo work still uses PRs. Self-check the git-doc review list before merge.</li>
-      <li>Day 7 release: merge develop into main and tag.</li>
+      <li>After E04, E05 continues on epic/PROJ-500-reimbursement-finance-review. The same squash-merge and regular-merge rules apply.</li>
     </ul>
     <div class="notice">
       <strong>Start sequence:</strong> create main and develop → create epic/PROJ-100-platform-foundation from develop → create task/PROJ-101-init-project-skeleton from that epic.
@@ -665,7 +702,7 @@ pre.branch-map {
   <div class="section">
     <div class="section-header">
       <span class="section-num">05</span>
-      <span class="section-title">Seven-day schedule · AI-assisted</span>
+      <span class="section-title">Delivery schedule · AI-assisted</span>
     </div>
     <div class="day-grid">
       <div class="day-card">
@@ -701,7 +738,32 @@ pre.branch-map {
       <div class="day-card">
         <div class="day-label">DAY 7 · E04</div>
         <div class="day-title">Harden, document, demo</div>
-        <div class="day-desc">pytest, README, offline path, demo rehearsal, merge to develop, tag main.</div>
+        <div class="day-desc">Hybrid claim intake, pytest, README, offline path, demo rehearsal, merge to develop, tag main.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">E05 · DAY 1</div>
+        <div class="day-title">Reimbursement policy</div>
+        <div class="day-desc">PROJ-501 to PROJ-503: date rules, auto-approval limit, and company reimbursement limits.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">E05 · DAY 2</div>
+        <div class="day-title">Policy settings and Finance review</div>
+        <div class="day-desc">PROJ-504 and PROJ-505. Clean manager approval is up to ₹25,000. Auto-approved claims notify the manager.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">E05 · DAY 3</div>
+        <div class="day-title">Password and JWT</div>
+        <div class="day-desc">PROJ-511: password login, JWT, and current user from the token.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">E05 · DAY 4</div>
+        <div class="day-title">Organisation model</div>
+        <div class="day-desc">PROJ-512: department, grade, role, and reporting manager stay separate.</div>
+      </div>
+      <div class="day-card">
+        <div class="day-label">E05 · DAY 5</div>
+        <div class="day-title">HR and notifications</div>
+        <div class="day-desc">PROJ-513 HR employee management and PROJ-509 manager notifications, then PROJ-510. PROJ-506 to PROJ-508 are optional.</div>
       </div>
     </div>
   </div>
@@ -711,7 +773,7 @@ pre.branch-map {
       <span class="section-num">06</span>
       <span class="section-title">What changed from the previous plan</span>
     </div>
-    <p class="prose">The earlier build strategy was a 3-week Typer CLI on SQLite, with pasted text and FastAPI as a bonus. Spec v3 requires FastAPI, React, PostgreSQL, OCR upload, database policy config, and a one-week AI-assisted finish. Complexity Level 1 analytics and export are required this week. Carry forward the rule engine, state machine, repository pattern, Gemini-plus-fallback design, seed data, and the demo script.</p>
+    <p class="prose">The earlier build strategy was a 3-week Typer CLI on SQLite, with pasted text and FastAPI as a bonus. Spec v3 requires FastAPI, React, PostgreSQL, OCR upload, database policy config, and a one-week AI-assisted finish. Complexity Level 1 analytics and export are required. E05 then adds company reimbursement policy, Finance review, password and JWT login, the organisation model, and HR employee management. Carry forward the rule engine, state machine, repository pattern, Gemini-plus-fallback design, and seed data. The E05 demo script replaces the original six-scenario script.</p>
   </div>
 
   <div class="section">
@@ -761,15 +823,15 @@ pre.branch-map {
               </tr>
               <tr>
                 <td class="story-id">PROJ-103</td>
-                <td class="story-title">Create PostgreSQL database and SQLAlchemy models for the five tables<span class="story-branch">task/PROJ-103-postgres-models · from PROJ-102</span></td>
-                <td class="story-done">Tables employees, policy_limits, expense_claims, audit_flags, and claim_audit_log exist. Money columns are NUMERIC. App connects with DATABASE_URL.</td>
+                <td class="story-title">Create PostgreSQL database and SQLAlchemy models for the foundation tables<span class="story-branch">task/PROJ-103-postgres-models · from PROJ-102</span></td>
+                <td class="story-done">Tables employees, policy_limits, expense_claims, audit_flags, and claim_audit_log exist. Current product also has receipt_uploads. Money columns are NUMERIC. App connects with DATABASE_URL.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
               <tr>
                 <td class="story-id">PROJ-104</td>
                 <td class="story-title">Implement repositories and seed employees, grades, and policy limits<span class="story-branch">task/PROJ-104-repos-and-seed · from PROJ-103</span></td>
-                <td class="story-done">Seed script is repeatable. At least Junior, Senior, and Manager users exist. Limits cover MEAL, TRAVEL, LODGING, SOFTWARE, OTHER. Repositories can load an employee by email.</td>
+                <td class="story-done">Seed script is repeatable. At least Junior, Senior, and Manager users exist. Limits cover CAB_FUEL, FOOD, CLIENT_MEAL, TRAINING, BUSINESS, MISC. Repositories can load an employee by email.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -817,7 +879,7 @@ pre.branch-map {
               <tr>
                 <td class="story-id">PROJ-201</td>
                 <td class="story-title">Add domain schemas, IReceiptParser, and RegexFallbackParser<span class="story-branch">task/PROJ-201-regex-parser</span></td>
-                <td class="story-done">Pasted Uber sample text parses to merchant, date, amount, currency INR, and category TRAVEL. Invalid output fails Pydantic validation. Five sample receipts parse offline.</td>
+                <td class="story-done">Uber sample text parses to merchant, date, amount, currency INR, and category CAB_FUEL. Invalid output fails Pydantic validation. Sample receipts parse offline.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -837,8 +899,8 @@ pre.branch-map {
               </tr>
               <tr>
                 <td class="story-id">PROJ-204</td>
-                <td class="story-title">Implement claim submit and list APIs for pasted text and file upload<span class="story-branch">task/PROJ-204-submit-claim-api · from PROJ-202</span></td>
-                <td class="story-done">POST /api/claims accepts JSON raw_text or multipart receipt_file. Claim saves as SUBMITTED. GET /api/claims?employee_id= returns that employee’s claims only.</td>
+                <td class="story-title">Implement claim submit and list APIs<span class="story-branch">task/PROJ-204-submit-claim-api · from PROJ-202</span></td>
+                <td class="story-done">Original E02 path: POST /api/claims accepted JSON raw_text or multipart receipt_file. Current product is hybrid via PROJ-407: parse first, then submit claimed fields plus receipt_id. GET /api/claims?employee_id= returns that employee’s claims only.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -914,7 +976,7 @@ pre.branch-map {
               <tr>
                 <td class="story-id">PROJ-304</td>
                 <td class="story-title">Build employee UI for submit, own claims, flags, and summary<span class="story-branch">task/PROJ-304-employee-ui</span></td>
-                <td class="story-done">Employee can paste text or upload a receipt, see status, and open flags plus summary on own claims. Other employees’ claims are hidden.</td>
+                <td class="story-done">Employee uploads a receipt file, reads it, edits claimed fields, submits, sees status, and opens flags plus summary on own claims. Other employees’ claims are hidden.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -935,9 +997,9 @@ pre.branch-map {
           <div class="epic-accent" style="background:var(--green)"></div>
           <div class="epic-meta">
             <div class="epic-week">DAY 6–7</div>
-            <div class="epic-id">E04 · PROJ-400 · epic/PROJ-400-analytics-demo</div>
+            <div class="epic-id">E04 · PROJ-400 · epic/PROJ-400-analytics-hardening-and-demo</div>
             <div class="epic-name">Analytics, Hardening, and Demo</div>
-            <div class="epic-desc">Complexity Level 1 reports and export, React analytics page, tests, README, offline demo, release tag.</div>
+            <div class="epic-desc">Complexity Level 1 reports and export, hybrid claim intake, React analytics page, tests, README, offline demo, release tag.</div>
           </div>
           <div class="epic-right">
             <span class="story-count" id="sc-E04">0/0 done</span>
@@ -976,7 +1038,7 @@ pre.branch-map {
               <tr>
                 <td class="story-id">PROJ-404</td>
                 <td class="story-title">Add pytest coverage for rules, state machine, parser fallback, and review guards<span class="story-branch">task/PROJ-404-core-tests</span></td>
-                <td class="story-done">pytest covers all five rules, every illegal transition, regex fallback, self-approval, missing note, and AI_MODE=offline submit. Suite is green.</td>
+                <td class="story-done">pytest covers the five claimed-value rules, the five receipt cross-check rules, every illegal transition, regex fallback, self-approval, missing note, and AI_MODE=offline submit. Suite is green.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -991,6 +1053,135 @@ pre.branch-map {
                 <td class="story-id">PROJ-406</td>
                 <td class="story-title">Rehearse the end-to-end demo and tag the release<span class="story-branch">task/PROJ-406-demo-rehearsal · from PROJ-405</span></td>
                 <td class="story-done">Demo covers auto-approve, split-bill flag, reject plus blocked re-decision, offline submit, blocked self-approval, and analytics export. develop is merged to main and tagged.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-407</td>
+                <td class="story-title">Implement hybrid claim intake: parse receipt, then submit claimed fields<span class="story-branch">task/PROJ-407-hybrid-claim-flow</span></td>
+                <td class="story-done">POST /api/receipts/parse stores the receipt and extracted fields. POST /api/claims saves claimed values plus receipt_id. Parse failure returns 200 with a warning. Cross-check rules flag claimed vs receipt mismatches. UI requires a receipt file.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <div class="epic-card" id="epic-E05">
+        <div class="epic-header" onclick="toggleEpic('E05')">
+          <div class="epic-accent" style="background:var(--blue)"></div>
+          <div class="epic-meta">
+            <div class="epic-week">AFTER E04 · REQUIRED PATH INCLUDES AUTH, ORG MODEL, AND HR</div>
+            <div class="epic-id">E05 · PROJ-500 · epic/PROJ-500-reimbursement-finance-review</div>
+            <div class="epic-name">Reimbursement Policy and Finance Review</div>
+            <div class="epic-desc">Date rules, auto-approval with manager notification, reimbursement limits, policy settings, Finance review, JWT login, organisation model, and HR employee management.</div>
+          </div>
+          <div class="epic-right">
+            <span class="story-count" id="sc-E05">0/0 done</span>
+            <span class="epic-status-badge tag es-todo" id="es-E05">todo</span>
+            <span class="chevron">▶</span>
+          </div>
+        </div>
+        <div class="epic-body" id="eb-E05">
+          <div class="dep-row">depends on: <span>E04 and its remaining changes committed and merged to develop</span></div>
+          <div style="padding:0.75rem 1.1rem;">
+            <p class="prose">E05 builds on the existing receipt upload, extracted and claimed values, mismatch checks, six reimbursement categories, per-person caps, and Gemini with offline fallback. Required tickets are PROJ-501 to PROJ-505, PROJ-511, PROJ-512, PROJ-513, and PROJ-509. Auto-approved claims notify the reporting manager. A manager can approve a clean claim up to ₹25,000. PROJ-506 to PROJ-508 are optional. PROJ-510 closes the demo after the required tickets and runs again if optional tasks are added.</p>
+            <p class="prose"><a href="PROJ-500_E05_Reimbursement_Finance_Review_Implementation_Plan.md">Open the E05 implementation plan</a></p>
+          </div>
+          <div class="table-scroll"><table class="stories-table">
+            <thead>
+              <tr><th>ID</th><th>Story</th><th>Done when</th><th>Owner</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="story-id">PROJ-501</td>
+                <td class="story-title">Date rules<span class="story-branch">task/PROJ-501-claim-date-rules</span><span class="story-branch">Low, 2–3h</span></td>
+                <td class="story-done">Future and expired claims are rejected before saving, and claims 31–60 days old are saved with a late flag.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-502</td>
+                <td class="story-title">Auto-approval limit<span class="story-branch">task/PROJ-502-auto-approval-limit · depends on PROJ-501</span><span class="story-branch">Low, 2–3h</span></td>
+                <td class="story-done">Only clean, successfully parsed claims up to ₹1,000 are auto-approved, clean larger claims appear in the manager queue with score 0 and an explanatory audit note, and the reporting manager is notified of the auto-approval.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-503</td>
+                <td class="story-title">Company reimbursement limits<span class="story-branch">task/PROJ-503-company-reimbursement-limits · depends on PROJ-502</span><span class="story-branch">Low–medium, 3–4h</span></td>
+                <td class="story-done">FOOD above ₹250 per person is flagged, weekend CAB_FUEL and FOOD are allowed, and each new claim stores and displays its claimed amount, payable amount, and reason.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-504</td>
+                <td class="story-title">Policy settings<span class="story-branch">task/PROJ-504-policy-settings · depends on PROJ-503</span><span class="story-branch">Low–medium, 3–4h</span></td>
+                <td class="story-done">A manager can edit existing policy limits, every edit is recorded, and reseeding preserves the edited values.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-505</td>
+                <td class="story-title">Finance review<span class="story-branch">task/PROJ-505-finance-review · depends on PROJ-504</span><span class="story-branch">Medium, 6–8h</span></td>
+                <td class="story-done">A manager can approve a clean claim up to ₹25,000, manager-approved claims above ₹25,000 or with risk above 0 go to Finance, a separate Finance user decides them, and reports, exports, and migrations support the new statuses.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-511</td>
+                <td class="story-title">Password and JWT authentication<span class="story-branch">task/PROJ-511-jwt-authentication · depends on PROJ-505</span><span class="story-branch">Medium, 6–8h</span></td>
+                <td class="story-done">Users sign in with email and password, APIs take the current user from a JWT, and logout clears the session.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-512</td>
+                <td class="story-title">Organisation model<span class="story-branch">task/PROJ-512-organisation-model · depends on PROJ-511</span><span class="story-branch">High, 8–10h</span></td>
+                <td class="story-done">Department, grade, role, and reporting manager are stored separately, one person can hold several roles, and only the claimant&#x27;s reporting manager can approve the claim.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-513</td>
+                <td class="story-title">HR employee management<span class="story-branch">task/PROJ-513-hr-employee-management · depends on PROJ-512</span><span class="story-branch">High, 8–10h</span></td>
+                <td class="story-done">HR can add, edit, and deactivate employees, Finance-role changes wait for MD approval, and changing a reporting manager moves pending claims to the new manager.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-509</td>
+                <td class="story-title">In-app notifications<span class="story-branch">task/PROJ-509-in-app-notifications · depends on PROJ-513</span><span class="story-branch">Medium, 3–4h</span></td>
+                <td class="story-done">The reporting manager is notified when a claim is auto-approved, and each role sees a recent, correctly scoped list of claim events derived from the existing audit log.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-506</td>
+                <td class="story-title">Home page and claim profile (optional)<span class="story-branch">task/PROJ-506-home-claim-profile · depends on PROJ-505</span><span class="story-branch">Low, 2–3h</span></td>
+                <td class="story-done">`/` shows a public home page and every claim form shows the signed-in user&#x27;s read-only details.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-507</td>
+                <td class="story-title">High-risk reason (optional)<span class="story-branch">task/PROJ-507-high-risk-reason · depends on PROJ-505</span><span class="story-branch">Medium, 3–4h</span></td>
+                <td class="story-done">A claim scoring 75 or more returns a warning before saving, and the employee can submit the same receipt with a reason.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-508</td>
+                <td class="story-title">Post-approval audit (optional)<span class="story-branch">task/PROJ-508-post-approval-audit · depends on PROJ-505</span><span class="story-branch">Medium, 4–5h</span></td>
+                <td class="story-done">Finance can list auto-approved claims and flag or clear one, while the original approval remains unchanged.</td>
+                <td class="story-owner">You + AI</td>
+                <td><span class="tag tag-todo">todo</span></td>
+              </tr>
+              <tr>
+                <td class="story-id">PROJ-510</td>
+                <td class="story-title">Regression, README, and demo rehearsal<span class="story-branch">task/PROJ-510-regression-readme-demo · depends on PROJ-509</span><span class="story-branch">Low, 2–3h</span></td>
+                <td class="story-done">Regression checks pass, README documents E05, and the demo has been rehearsed offline.</td>
                 <td class="story-owner">You + AI</td>
                 <td><span class="tag tag-todo">todo</span></td>
               </tr>
@@ -1014,42 +1205,78 @@ pre.branch-map {
       <tbody>
         <tr>
           <td>1</td>
-          <td>Junior submits a ₹1,200 weekday travel receipt</td>
-          <td>Score 0, status AUTO_APPROVED, no summary required</td>
+          <td>Sign in as Employee 102 with password DemoPass123!</td>
+          <td>JWT session starts. Current user comes from the token</td>
         </tr>
         <tr>
           <td>2</td>
-          <td>Two ₹4,800 meals at the same restaurant on the same day, Junior meal cap ₹5,000</td>
-          <td>Second claim triggers SplitTransactionRule, FLAGGED_FOR_AUDIT, summary stored</td>
+          <td>Employee 102 uploads a clean ₹200 FOOD receipt</td>
+          <td>AUTO_APPROVED. Manager 201 sees the auto-approval notification</td>
         </tr>
         <tr>
           <td>3</td>
-          <td>Manager rejects the flagged claim with a note, then tries to approve it</td>
-          <td>Second action is blocked. Audit log shows the reject with actor, note, and time</td>
+          <td>Employee submits a future date and a date 61 days ago</td>
+          <td>Both claims are blocked before save</td>
         </tr>
         <tr>
           <td>4</td>
-          <td>Set AI_MODE=offline and submit a receipt</td>
-          <td>Regex parser and template summary run. App does not crash</td>
+          <td>Employee submits a clean ₹1,200 CAB_FUEL receipt</td>
+          <td>Reporting-manager queue with score 0. Manager approves. MANAGER_APPROVED</td>
         </tr>
         <tr>
           <td>5</td>
-          <td>Manager tries to approve their own claim</td>
-          <td>Guard blocks the action</td>
+          <td>Employee submits a ₹400 FOOD receipt for one person</td>
+          <td>Cap flag, payable ₹250. Manager approves. Finance approves. FINANCE_APPROVED</td>
         </tr>
         <tr>
           <td>6</td>
-          <td>Manager opens analytics and exports monthly spend</td>
-          <td>JSON figures match CSV, Excel, and PDF</td>
+          <td>Employee submits a clean ₹26,000 CAB_FUEL receipt</td>
+          <td>Manager approves. Finance rejects with a note. REJECTED</td>
+        </tr>
+        <tr>
+          <td>7</td>
+          <td>Manager 201 submits a claim and tries to approve it</td>
+          <td>Guard blocks the action</td>
+        </tr>
+        <tr>
+          <td>8</td>
+          <td>Manager 202 tries to approve Rahul Mehta's claim</td>
+          <td>Blocked, because Rahul reports to Meera Kapoor</td>
+        </tr>
+        <tr>
+          <td>9</td>
+          <td>Manager changes a policy limit, then restores the original limit</td>
+          <td>Change history records both edits</td>
+        </tr>
+        <tr>
+          <td>10</td>
+          <td>HR 501 adds an employee, then deactivates that employee</td>
+          <td>Employee is created, then deactivated. The row is not deleted</td>
+        </tr>
+        <tr>
+          <td>11</td>
+          <td>HR tries to assign FINANCE to an employee</td>
+          <td>MD 401 approves the request</td>
+        </tr>
+        <tr>
+          <td>12</td>
+          <td>Finance opens analytics and downloads CSV, Excel, and PDF</td>
+          <td>JSON figures match the exports. Approved spend uses payable amounts</td>
+        </tr>
+        <tr>
+          <td>13</td>
+          <td>Set AI_MODE=offline and submit a receipt</td>
+          <td>Regex parser and template summary run. App does not crash</td>
         </tr>
       </tbody>
     </table>
     <ul class="plain-list">
-      <li>All 5 rules have unit tests. State machine tests reject every illegal transition.</li>
+      <li>Claimed-value rules, late-submission, and receipt cross-checks have unit tests. State machine tests reject every illegal transition, including the Finance statuses.</li>
       <li>Demo scenarios run online and with AI_MODE=offline.</li>
-      <li>No secrets in the repo. README includes setup, diagrams, and demo steps.</li>
+      <li>No secrets in the repo. README includes setup, diagrams, demo passwords, and demo steps.</li>
       <li>You can explain: AI explains, rules decide.</li>
-      <li>Complexity Level 1 reports and export work from the analytics page.</li>
+      <li>Complexity Level 1 reports and export work from the analytics page and include the E05 statuses.</li>
+      <li>Users sign in with a password and JWT. HR manages employees. Department, grade, role, and reporting manager stay separate.</li>
     </ul>
   </div>
 
@@ -1062,7 +1289,7 @@ pre.branch-map {
       <div class="adl-id">R-01</div>
       <div class="adl-body">
         <div class="adl-decision">Tesseract setup on Windows</div>
-        <div class="adl-rationale">Install the Tesseract binary and point the OCR reader at it. Keep pasted-text submit as the always-available path.</div>
+        <div class="adl-rationale">Install the Tesseract binary and point the OCR reader at it. If OCR cannot read the file, keep the file and let the employee type claimed fields.</div>
       </div>
     </div>
     <div class="adl-row">
@@ -1076,14 +1303,14 @@ pre.branch-map {
       <div class="adl-id">R-03</div>
       <div class="adl-body">
         <div class="adl-decision">OCR quality on messy photos</div>
-        <div class="adl-rationale">Validate parsed fields with Pydantic. If OCR text is weak, the employee can paste text instead.</div>
+        <div class="adl-rationale">Validate parsed fields with Pydantic. If OCR text is weak, keep the file, return a warning, and let the employee type claimed fields. Flag RECEIPT_UNVERIFIED.</div>
       </div>
     </div>
     <div class="adl-row">
       <div class="adl-id">R-04</div>
       <div class="adl-body">
-        <div class="adl-decision">One-week scope with analytics included</div>
-        <div class="adl-rationale">Finish E01–E03 before polish. If Day 6 slips, keep report JSON and CSV; Excel, PDF, and the analytics page follow on Day 7.</div>
+        <div class="adl-decision">E05 adds auth, organisation, and Finance review after analytics</div>
+        <div class="adl-rationale">Finish the required E05 tickets in the locked order. Optional home, high-risk reason, and post-approval audit stay optional. Future E05 items stay out of this demo.</div>
       </div>
     </div>
     <div class="adl-row">
@@ -1104,7 +1331,7 @@ pre.branch-map {
 
   <div class="doc-footer">
     <span>SMART EXPENSE AUDITOR · PROJECT ROADMAP</span>
-    <span><a href="PROJ_Expense_Auditor_Architecture.html">Architecture diagrams</a> · Kameshwaran · 22 Dec 2026</span>
+    <span><a href="PROJ_Expense_Auditor_Architecture.html">Architecture diagrams</a> · Kameshwaran · 26 Dec 2026</span>
   </div>
 
 </div>
@@ -1116,7 +1343,7 @@ function toggleEpic(id) {
 }
 
 function computeProgress() {
-  const epicIds = ['E01','E02','E03','E04'];
+  const epicIds = ['E01','E02','E03','E04','E05'];
   let total = 0, done = 0;
 
   epicIds.forEach(id => {

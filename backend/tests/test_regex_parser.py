@@ -39,18 +39,18 @@ def test_uber_sample_matches_spec_output(parser: RegexFallbackParser) -> None:
     assert parsed.expense_date == date(2026, 12, 5)
     assert parsed.amount == Decimal("1850.00")
     assert parsed.currency == "INR"
-    assert parsed.category == Category.TRAVEL
+    assert parsed.category == Category.CAB_FUEL
     assert parsed.detected_risk_hints == []
 
 
 @pytest.mark.parametrize(
     ("fixture_name", "merchant", "expense_date", "amount", "category"),
     [
-        ("uber_travel.txt", "Uber", date(2026, 12, 5), Decimal("1850.00"), Category.TRAVEL),
-        ("meal_taj.txt", "Taj Cafe", date(2026, 12, 5), Decimal("4800.00"), Category.MEAL),
-        ("lodging_hotel.txt", "Hotel Taj", date(2026, 12, 4), Decimal("3500.00"), Category.LODGING),
-        ("software_sub.txt", "Github", date(2026, 12, 1), Decimal("800.00"), Category.SOFTWARE),
-        ("other_misc.txt", "Office Mart", date(2026, 12, 3), Decimal("450.00"), Category.OTHER),
+        ("uber_travel.txt", "Uber", date(2026, 12, 5), Decimal("1850.00"), Category.CAB_FUEL),
+        ("meal_taj.txt", "Taj Cafe", date(2026, 12, 5), Decimal("4800.00"), Category.FOOD),
+        ("lodging_hotel.txt", "Hotel Taj", date(2026, 12, 4), Decimal("3500.00"), Category.BUSINESS),
+        ("software_sub.txt", "Github", date(2026, 12, 1), Decimal("800.00"), Category.BUSINESS),
+        ("other_misc.txt", "Office Mart", date(2026, 12, 3), Decimal("450.00"), Category.MISC),
     ],
 )
 def test_five_sample_receipts_parse_offline(
@@ -107,7 +107,7 @@ def test_hand_built_invalid_receipt_fails_pydantic() -> None:
                 "expense_date": "2026-12-05",
                 "amount": -1,
                 "currency": "INR",
-                "category": "FOOD",
+                "category": "MEAL",
             }
         )
 
@@ -119,7 +119,7 @@ def test_omitted_risk_hints_default_to_empty_list() -> None:
             "expense_date": "2026-12-05",
             "amount": 1850.0,
             "currency": "INR",
-            "category": "TRAVEL",
+            "category": "CAB_FUEL",
         }
     )
 
@@ -166,7 +166,7 @@ def test_multiline_bill_uses_first_line_merchant_and_total_paid(
     assert parsed.expense_date == date(2026, 12, 12)
     assert parsed.amount == Decimal("5502.00")
     assert parsed.currency == "INR"
-    assert parsed.category == Category.MEAL
+    assert parsed.category == Category.FOOD
     assert parsed.detected_risk_hints == ["wine"]
 
 

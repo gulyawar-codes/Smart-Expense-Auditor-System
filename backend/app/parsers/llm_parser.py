@@ -21,7 +21,7 @@ RECEIPT_PROMPT = """Extract receipt fields and return JSON only.
 Use exactly these keys: merchant, expense_date, amount, currency, category, detected_risk_hints.
 Rules:
 - currency must be INR
-- category must be one of MEAL, TRAVEL, LODGING, SOFTWARE, OTHER
+- category must be one of CAB_FUEL, FOOD, CLIENT_MEAL, TRAINING, BUSINESS, MISC
 - expense_date must be YYYY-MM-DD
 - amount must be a number greater than 0
 - detected_risk_hints must be a list of strings

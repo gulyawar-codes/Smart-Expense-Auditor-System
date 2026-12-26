@@ -15,18 +15,23 @@ from app.models.expense_claim import ExpenseClaim
 from app.ocr.base import IOcrReader, ReceiptIngestError
 from app.ocr.file_store import ingest_receipt_file, resolve_upload_dir
 from app.parsers.base import IReceiptParser, ReceiptParseError
+from app.models.receipt_upload import ReceiptUpload
 from app.repositories.audit_flag_repository import AuditFlagRepository
 from app.repositories.audit_log_repository import AuditLogRepository
 from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
 from app.repositories.policy_repository import PolicyRepository
+from app.repositories.receipt_repository import ReceiptRepository
 from app.rules.context import RuleContext
 from app.rules.engine import PolicyEngine
 from app.schemas.claims import (
     AuditLogEntryResponse,
+    ClaimCreateHybrid,
     ClaimDetailResponse,
     ClaimFlagResponse,
     ClaimResponse,
+    ExtractedReceiptFields,
+    ReceiptParseResponse,
     ReviewRequest,
 )
 from app.scoring.risk_scorer import RiskScorer
@@ -64,6 +69,7 @@ class ExpenseAuditService:
         policy_repo: PolicyRepository,
         audit_flag_repo: AuditFlagRepository,
         audit_log_repo: AuditLogRepository,
+        receipt_repo: ReceiptRepository,
     ) -> None:
         self.session = session
         self.employee_repo = employee_repo
@@ -76,36 +82,31 @@ class ExpenseAuditService:
         self.policy_repo = policy_repo
         self.audit_flag_repo = audit_flag_repo
         self.audit_log_repo = audit_log_repo
+        self.receipt_repo = receipt_repo
         self.state_machine = ClaimStateMachine()
 
-    def submit_from_text(self, employee_id: int, raw_text: str) -> ClaimResponse:
-        employee = self._require_employee(employee_id)
+    def parse_from_text(self, employee_id: int, raw_text: str) -> ReceiptParseResponse:
+        self._require_employee(employee_id)
         cleaned = (raw_text or "").strip()
         if not cleaned:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="raw_text is required",
             )
-
-        parsed = self._parse_receipt(cleaned)
-        claim = ExpenseClaim(
+        receipt = self._store_parsed_receipt(
             employee_id=employee_id,
-            merchant=parsed.merchant,
-            expense_date=parsed.expense_date,
-            amount=parsed.amount,
-            currency=parsed.currency,
-            category=str(parsed.category),
+            source="TEXT",
             raw_text=cleaned,
             receipt_path=None,
             receipt_hash=None,
-            status=ClaimStatus.SUBMITTED,
-            risk_score=0,
-            ai_summary=None,
+            extract_error=None,
         )
-        return self._save_and_decide(claim, employee)
+        self.session.commit()
+        self.session.refresh(receipt)
+        return self._to_parse_response(receipt)
 
-    async def submit_from_file(self, employee_id: int, upload: UploadFile) -> ClaimResponse:
-        employee = self._require_employee(employee_id)
+    async def parse_from_file(self, employee_id: int, upload: UploadFile) -> ReceiptParseResponse:
+        self._require_employee(employee_id)
         data = await upload.read()
         memory_upload = _MemoryUpload(upload.filename, upload.content_type, data)
 
@@ -117,31 +118,69 @@ class ExpenseAuditService:
                 detail=str(exc),
             ) from exc
 
-        try:
-            parsed = self._parse_receipt(ingested.raw_text)
-        except HTTPException:
-            self._delete_upload(ingested.receipt_path)
-            raise
-
-        claim = ExpenseClaim(
+        receipt = self._store_parsed_receipt(
             employee_id=employee_id,
-            merchant=parsed.merchant,
-            expense_date=parsed.expense_date,
-            amount=parsed.amount,
-            currency=parsed.currency,
-            category=str(parsed.category),
+            source="FILE",
             raw_text=ingested.raw_text,
             receipt_path=ingested.receipt_path,
             receipt_hash=ingested.receipt_hash,
+            extract_error=ingested.extract_error,
+        )
+        self.session.commit()
+        self.session.refresh(receipt)
+        return self._to_parse_response(receipt)
+
+    def submit_hybrid(self, payload: ClaimCreateHybrid) -> ClaimResponse:
+        employee = self._require_employee(payload.employee_id)
+        receipt = self._require_receipt(payload.receipt_id, payload.employee_id)
+        claim = ExpenseClaim(
+            employee_id=payload.employee_id,
+            merchant=payload.merchant,
+            expense_date=payload.expense_date,
+            amount=payload.amount,
+            currency="INR",
+            category=payload.category,
+            no_of_people=payload.no_of_people,
+            description=payload.description,
+            raw_text=receipt.raw_text or "",
+            receipt_id=receipt.id,
+            receipt_path=receipt.receipt_path,
+            receipt_hash=receipt.receipt_hash,
+            parse_status=receipt.parse_status,
+            parsed_merchant=receipt.parsed_merchant,
+            parsed_expense_date=receipt.parsed_expense_date,
+            parsed_amount=receipt.parsed_amount,
+            parsed_category=receipt.parsed_category,
             status=ClaimStatus.SUBMITTED,
             risk_score=0,
             ai_summary=None,
         )
+        response = self._save_and_decide(claim, employee)
         try:
-            return self._save_and_decide(claim, employee)
-        except HTTPException:
-            self._delete_upload(ingested.receipt_path)
-            raise
+            receipt.consumed_claim_id = response.id
+            self.session.commit()
+        except SQLAlchemyError:
+            self.session.rollback()
+        return response
+
+    def submit_from_text(self, employee_id: int, raw_text: str) -> ClaimResponse:
+        parsed = self.parse_from_text(employee_id, raw_text)
+        if parsed.parse_status != "PARSED" or parsed.extracted is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=parsed.warning or "Receipt could not be parsed",
+            )
+        return self.submit_hybrid(
+            ClaimCreateHybrid(
+                employee_id=employee_id,
+                receipt_id=parsed.receipt_id,
+                merchant=parsed.extracted.merchant,
+                expense_date=parsed.extracted.expense_date,
+                amount=parsed.extracted.amount,
+                category=parsed.extracted.category,
+                no_of_people=1,
+            )
+        )
 
     def list_for_employee(self, employee_id: int) -> list[ClaimResponse]:
         self._require_employee(employee_id)
@@ -363,6 +402,94 @@ class ExpenseAuditService:
             raise not_found_exception("Employee not found")
         return employee
 
+    def _store_parsed_receipt(
+        self,
+        *,
+        employee_id: int,
+        source: str,
+        raw_text: str,
+        receipt_path: str | None,
+        receipt_hash: str | None,
+        extract_error: str | None,
+    ) -> ReceiptUpload:
+        parsed = None
+        parse_error = extract_error
+        cleaned = (raw_text or "").strip()
+        if cleaned and extract_error is None:
+            try:
+                parsed = self.parser.parse(cleaned)
+            except (ReceiptParseError, ValidationError) as exc:
+                parse_error = str(exc).strip() or "Could not auto-fill. Please enter details manually."
+        elif not cleaned:
+            parse_error = parse_error or "Could not auto-fill. Please enter details manually."
+
+        receipt = ReceiptUpload(
+            employee_id=employee_id,
+            source=source,
+            receipt_path=receipt_path,
+            receipt_hash=receipt_hash,
+            raw_text=cleaned,
+            parse_status="PARSED" if parsed is not None else "FAILED",
+            parsed_merchant=parsed.merchant if parsed is not None else None,
+            parsed_expense_date=parsed.expense_date if parsed is not None else None,
+            parsed_amount=parsed.amount if parsed is not None else None,
+            parsed_category=str(parsed.category) if parsed is not None else None,
+            parse_error=None if parsed is not None else parse_error,
+        )
+        try:
+            return self.receipt_repo.add(receipt)
+        except SQLAlchemyError as exc:
+            self.session.rollback()
+            if receipt_path:
+                self._delete_upload(receipt_path)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+
+    def _require_receipt(self, receipt_id: int, employee_id: int) -> ReceiptUpload:
+        try:
+            receipt = self.receipt_repo.get_by_id(receipt_id)
+        except SQLAlchemyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database error",
+            ) from exc
+        if receipt is None:
+            raise not_found_exception("Receipt not found")
+        if receipt.employee_id != employee_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Receipt does not belong to this employee",
+            )
+        if receipt.consumed_claim_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Receipt was already used for a claim",
+            )
+        return receipt
+
+    def _to_parse_response(self, receipt: ReceiptUpload) -> ReceiptParseResponse:
+        extracted = None
+        warning = None
+        if receipt.parse_status == "PARSED" and receipt.parsed_merchant and receipt.parsed_expense_date:
+            extracted = ExtractedReceiptFields(
+                merchant=receipt.parsed_merchant,
+                expense_date=receipt.parsed_expense_date,
+                amount=receipt.parsed_amount,
+                currency="INR",
+                category=receipt.parsed_category or "MISC",
+            )
+        else:
+            warning = "Could not auto-fill. Please enter details manually."
+        return ReceiptParseResponse(
+            receipt_id=receipt.id,
+            parse_status=receipt.parse_status,
+            warning=warning,
+            extracted=extracted,
+            raw_text=receipt.raw_text or "",
+        )
+
     def _parse_receipt(self, raw_text: str):
         try:
             return self.parser.parse(raw_text)
@@ -398,6 +525,12 @@ class ExpenseAuditService:
                 raw_text=saved.raw_text,
                 receipt_hash=saved.receipt_hash,
                 claim_id=saved.id,
+                no_of_people=saved.no_of_people,
+                parse_status=saved.parse_status,
+                parsed_merchant=saved.parsed_merchant,
+                parsed_expense_date=saved.parsed_expense_date,
+                parsed_amount=saved.parsed_amount,
+                parsed_category=saved.parsed_category,
                 get_limit=self.policy_repo.get_limit,
                 find_duplicates=self.expense_repo.find_duplicates,
                 list_same_day_merchant_claims=self.expense_repo.list_same_day_merchant_claims,
@@ -481,11 +614,19 @@ class ExpenseAuditService:
             amount=claim.amount,
             currency=claim.currency,
             category=claim.category,
+            no_of_people=claim.no_of_people,
+            description=claim.description,
             status=claim.status,
             risk_score=claim.risk_score,
             ai_summary=claim.ai_summary,
+            receipt_id=claim.receipt_id,
             receipt_path=claim.receipt_path,
             receipt_hash=claim.receipt_hash,
+            parse_status=claim.parse_status,
+            parsed_merchant=claim.parsed_merchant,
+            parsed_expense_date=claim.parsed_expense_date,
+            parsed_amount=claim.parsed_amount,
+            parsed_category=claim.parsed_category,
             flags=[
                 ClaimFlagResponse(
                     rule_code=flag.rule_code,

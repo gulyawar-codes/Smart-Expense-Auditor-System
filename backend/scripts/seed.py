@@ -61,25 +61,28 @@ SEED_EMPLOYEES: list[dict[str, object]] = [
 ]
 
 SEED_POLICY_LIMITS: list[dict[str, object]] = [
-    # JUNIOR
-    {"grade": "JUNIOR", "category": "MEAL", "max_amount": Decimal("5000.00"), "allow_weekend": False},
-    {"grade": "JUNIOR", "category": "TRAVEL", "max_amount": Decimal("3000.00"), "allow_weekend": True},
-    {"grade": "JUNIOR", "category": "LODGING", "max_amount": Decimal("4000.00"), "allow_weekend": False},
-    {"grade": "JUNIOR", "category": "SOFTWARE", "max_amount": Decimal("2000.00"), "allow_weekend": True},
-    {"grade": "JUNIOR", "category": "OTHER", "max_amount": Decimal("1500.00"), "allow_weekend": False},
-    # SENIOR
-    {"grade": "SENIOR", "category": "MEAL", "max_amount": Decimal("8000.00"), "allow_weekend": False},
-    {"grade": "SENIOR", "category": "TRAVEL", "max_amount": Decimal("6000.00"), "allow_weekend": True},
-    {"grade": "SENIOR", "category": "LODGING", "max_amount": Decimal("7000.00"), "allow_weekend": True},
-    {"grade": "SENIOR", "category": "SOFTWARE", "max_amount": Decimal("4000.00"), "allow_weekend": True},
-    {"grade": "SENIOR", "category": "OTHER", "max_amount": Decimal("2500.00"), "allow_weekend": False},
-    # MANAGER
-    {"grade": "MANAGER", "category": "MEAL", "max_amount": Decimal("12000.00"), "allow_weekend": True},
-    {"grade": "MANAGER", "category": "TRAVEL", "max_amount": Decimal("10000.00"), "allow_weekend": True},
-    {"grade": "MANAGER", "category": "LODGING", "max_amount": Decimal("12000.00"), "allow_weekend": True},
-    {"grade": "MANAGER", "category": "SOFTWARE", "max_amount": Decimal("8000.00"), "allow_weekend": True},
-    {"grade": "MANAGER", "category": "OTHER", "max_amount": Decimal("4000.00"), "allow_weekend": True},
+    # Caps are per person. No. of people scales the allowed total.
+    {"grade": "JUNIOR", "category": "FOOD", "max_amount": Decimal("5000.00"), "allow_weekend": False},
+    {"grade": "JUNIOR", "category": "CLIENT_MEAL", "max_amount": Decimal("5000.00"), "allow_weekend": False},
+    {"grade": "JUNIOR", "category": "CAB_FUEL", "max_amount": Decimal("3000.00"), "allow_weekend": True},
+    {"grade": "JUNIOR", "category": "TRAINING", "max_amount": Decimal("2000.00"), "allow_weekend": True},
+    {"grade": "JUNIOR", "category": "BUSINESS", "max_amount": Decimal("4000.00"), "allow_weekend": False},
+    {"grade": "JUNIOR", "category": "MISC", "max_amount": Decimal("1500.00"), "allow_weekend": False},
+    {"grade": "SENIOR", "category": "FOOD", "max_amount": Decimal("8000.00"), "allow_weekend": False},
+    {"grade": "SENIOR", "category": "CLIENT_MEAL", "max_amount": Decimal("8000.00"), "allow_weekend": False},
+    {"grade": "SENIOR", "category": "CAB_FUEL", "max_amount": Decimal("6000.00"), "allow_weekend": True},
+    {"grade": "SENIOR", "category": "TRAINING", "max_amount": Decimal("4000.00"), "allow_weekend": True},
+    {"grade": "SENIOR", "category": "BUSINESS", "max_amount": Decimal("7000.00"), "allow_weekend": True},
+    {"grade": "SENIOR", "category": "MISC", "max_amount": Decimal("2500.00"), "allow_weekend": False},
+    {"grade": "MANAGER", "category": "FOOD", "max_amount": Decimal("12000.00"), "allow_weekend": True},
+    {"grade": "MANAGER", "category": "CLIENT_MEAL", "max_amount": Decimal("12000.00"), "allow_weekend": True},
+    {"grade": "MANAGER", "category": "CAB_FUEL", "max_amount": Decimal("10000.00"), "allow_weekend": True},
+    {"grade": "MANAGER", "category": "TRAINING", "max_amount": Decimal("8000.00"), "allow_weekend": True},
+    {"grade": "MANAGER", "category": "BUSINESS", "max_amount": Decimal("12000.00"), "allow_weekend": True},
+    {"grade": "MANAGER", "category": "MISC", "max_amount": Decimal("4000.00"), "allow_weekend": True},
 ]
+
+RETIRED_CATEGORIES = ("MEAL", "TRAVEL", "LODGING", "SOFTWARE", "OTHER")
 
 
 def _upsert_employees(session: Session) -> None:
@@ -130,6 +133,12 @@ def _upsert_employees(session: Session) -> None:
 
 
 def _upsert_policy_limits(session: Session) -> None:
+    session.execute(
+        text(
+            "DELETE FROM policy_limits WHERE category IN "
+            "('MEAL', 'TRAVEL', 'LODGING', 'SOFTWARE', 'OTHER')"
+        )
+    )
     for row in SEED_POLICY_LIMITS:
         grade = str(row["grade"])
         category = str(row["category"])

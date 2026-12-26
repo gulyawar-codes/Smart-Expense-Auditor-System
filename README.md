@@ -12,8 +12,8 @@ The app has four layers:
 
 1. **React** — employee and manager screens. The UI calls FastAPI over HTTP and never opens a database connection.
 2. **FastAPI** — thin routers for login, claims, review, audit history, and reports.
-3. **Policy and AI adapters** — receipt parsing, optional OCR, the five audit rules, risk scoring, the claim state machine, and audit summaries. Rules decide status. AI only reads receipts and writes explanations.
-4. **PostgreSQL** — employees, policy limits, expense claims, audit flags, and the claim audit log.
+3. **Policy and AI adapters** — receipt parsing, optional OCR, five claimed-value rules, five receipt cross-check rules, risk scoring, the claim state machine, and audit summaries. Rules decide status. AI only reads receipts and writes explanations.
+4. **PostgreSQL** — employees, policy limits, receipt uploads, expense claims, audit flags, and the claim audit log.
 
 ```mermaid
 flowchart TD
@@ -43,7 +43,41 @@ Roadmap and implementation plans:
 - Optional: Tesseract OCR for image receipts
 - Optional: Gemini API key for `AI_MODE=gemini`
 
-Pasted receipt text always works. If Tesseract is missing, paste the receipt text instead of uploading an image.
+## Claim submission
+
+Claim intake keeps three layers:
+
+1. **Claimed values** — merchant, date, amount, category, No. of people, and description. These are what the employee submits.
+2. **Receipt evidence** — file, hash, OCR text, and the parser’s extracted values, stored on the server.
+3. **PolicyEngine** — five rules on claimed values, plus receipt cross-check rules.
+
+The browser never sends trusted parsed values. The server parses, stores the result, and uses that stored result at submit time.
+
+1. Upload a `.jpg`, `.jpeg`, `.png`, `.webp`, or `.pdf` receipt. Click **Read receipt**.
+2. `POST /api/receipts/parse` saves the file, hashes it, extracts text, and parses merchant, date, amount, and category.
+3. If parse succeeds, the form pre-fills those fields. If parse fails, the file is kept, the API returns `200` with a warning, and the employee types the fields.
+4. The employee reviews the fields, sets **No. of people**, and submits.
+5. `POST /api/claims` sends `receipt_id` plus claimed fields. The server loads the stored receipt, copies claimed values onto the claim, then runs policy rules.
+
+Paste text is not shown on the employee or manager submit forms. Backend tests can still parse receipt text through the JSON parse endpoint. If **Read receipt** is clicked with no file, the form shows: `Attach a receipt file before reading the receipt.`
+
+Categories: Cab or fuel (`CAB_FUEL`), Food (`FOOD`), Client Lunch/Dinner (`CLIENT_MEAL`), Certification & Training (`TRAINING`), Business (`BUSINESS`), Miscellaneous (`MISC`). Caps are per person.
+
+Existing rules on claimed values: `CATEGORY_CAP`, `DUPLICATE_CLAIM`, `SPLIT_TRANSACTION`, `WEEKEND_SPEND`, `RESTRICTED_ITEM`.
+
+Receipt rules, only when a receipt is attached:
+
+| Rule | When it fires | Severity | Weight |
+| --- | --- | --- | --- |
+| `AMOUNT_MISMATCH` | claimed amount ≠ parsed amount | HIGH | 40 |
+| `DATE_MISMATCH` | claimed date ≠ parsed date | HIGH | 35 |
+| `MERCHANT_MISMATCH` | normalized merchant names differ | MEDIUM | 20 |
+| `CATEGORY_MISMATCH` | claimed category ≠ parsed category | LOW | 10 |
+| `RECEIPT_UNVERIFIED` | receipt saved, parse failed | MEDIUM | 25 |
+
+If parse failed, mismatch rules are skipped and `RECEIPT_UNVERIFIED` fires. Score stays `min(100, sum of weights)`. Score 0 → `AUTO_APPROVED`. Score > 0 → `FLAGGED_FOR_AUDIT`. Claim detail shows claimed values beside receipt values.
+
+Full task: [PROJ-407 in the E04 plan](docs/PROJ-400_E04_Analytics_Hardening_Demo_Implementation_Plan.md).
 
 ## Backend setup
 
@@ -97,7 +131,7 @@ python -m scripts.init_db
 python -m scripts.seed
 ```
 
-Both commands are safe to run more than once. `create_all` skips existing tables and does not alter columns.
+Both commands are safe to run more than once. `init_db` creates missing tables and adds hybrid claim columns when they are absent. Seed remaps retired categories onto the six current types.
 
 If you own the local database and leftover demo claims would confuse totals, reset it:
 
@@ -108,7 +142,7 @@ python -m scripts.init_db
 python -m scripts.seed
 ```
 
-Seeded accounts (7 employees, 15 policy limits):
+Seeded accounts (7 employees, 18 policy limits):
 
 | id | name | email | grade | department |
 | --- | --- | --- | --- | --- |
@@ -122,7 +156,7 @@ Seeded accounts (7 employees, 15 policy limits):
 
 `system@company.com` is reserved for automatic audit-log entries. Demo login uses `e102@company.com` and `e201@company.com`.
 
-Junior meal cap is ₹5,000. Junior travel is allowed on weekends. Junior meals are not.
+Policy caps are per person. Junior food cap is ₹5,000. Junior cab or fuel is allowed on weekends. Junior food is not. `No. of people` is shown for every reimbursement type.
 
 ## Start the API
 
@@ -192,36 +226,37 @@ Database tests skip if PostgreSQL is down. Seed the database before running the 
 2. Set `TESSERACT_CMD` in `backend/.env`, for example `C:\Program Files\Tesseract-OCR\tesseract.exe`.
 3. Restart the API.
 
-PDFs with a text layer do not need Tesseract. Scanned PDFs with no text layer should be pasted as text.
+PDFs with a text layer do not need Tesseract. If a scan cannot be read, attach the file and enter the claim details manually.
 
 ## Demo script
 
-Use a clean database if leftover claims from earlier runs would change duplicate or split results. Keep `AI_MODE=offline` for the first full pass. Paste receipt text in the UI unless you are testing OCR.
+Use a clean database if leftover claims from earlier runs would change duplicate or split results. Keep `AI_MODE=offline` for the first full pass. Upload a receipt PDF or image in the UI.
 
 Use a weekday date such as `2026-12-04` (Friday). Junior meals on a weekend also trigger the weekend rule.
 
-### Scenario 1 — weekday travel auto-approves
+### Scenario 1 — weekday cab auto-approves
 
 1. Log in as `e102@company.com`.
-2. Paste:
+2. Upload a receipt whose extracted text is:
 
 ```
 UBER TRIP weekday - 2026-12-04 - Total INR 1,200.00
 ```
 
-3. Expect `AUTO_APPROVED`, risk score `0`, and no summary required.
+3. Confirm the pre-filled fields, keep **No. of people** at 1, and submit.
+4. Expect `AUTO_APPROVED`, risk score `0`, and no summary required.
 
 ### Scenario 2 — split meals flag the second claim
 
 1. Stay logged in as `e102@company.com`.
-2. Paste the first meal:
+2. Upload a receipt whose extracted text is the first meal:
 
 ```
 TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00
 ```
 
-3. Expect `AUTO_APPROVED` because ₹4,800 is within the junior meal cap of ₹5,000.
-4. Paste the second meal on the same day:
+3. Confirm the fields and submit. Expect `AUTO_APPROVED` because ₹4,800 is within the junior food cap of ₹5,000.
+4. Upload a second receipt with the same meal on the same day:
 
 ```
 TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00
@@ -240,7 +275,7 @@ TAJ CAFE - 2026-12-04 - Dinner - Total INR 4,800.00
 ### Scenario 4 — offline submit
 
 1. Set `AI_MODE=offline` in `backend/.env` and restart the API.
-2. Submit another receipt, for example:
+2. Upload another receipt, for example one whose extracted text is:
 
 ```
 UBER TRIP weekday - 2026-12-03 - Total INR 1,100.00
@@ -251,7 +286,7 @@ UBER TRIP weekday - 2026-12-03 - Total INR 1,100.00
 ### Scenario 5 — manager self-approval blocked
 
 1. Stay logged in as `e201@company.com`.
-2. Submit a claim that flags, for example a restricted item:
+2. Upload a receipt that flags, for example a restricted item:
 
 ```
 TAJ CAFE - 2026-12-04 - Dinner beer - Total INR 1,200.00
@@ -281,7 +316,7 @@ An optional second pass can use `AI_MODE=gemini` if a key exists. The offline pa
 | --- | --- |
 | PostgreSQL is down | Start PostgreSQL, confirm `DATABASE_URL`, then open `http://127.0.0.1:8000/health/db`. |
 | CORS error in the browser | `CORS_ORIGINS` must include `http://localhost:5173` and `http://127.0.0.1:5173`. Restart the API after editing `.env`. |
-| Tesseract path | Set `TESSERACT_CMD` to the real `tesseract.exe` path, or paste receipt text instead of uploading an image. |
+| Tesseract path | Set `TESSERACT_CMD` to the real `tesseract.exe` path. If OCR cannot read the image, attach the file and enter the claim details manually. |
 | Port 8000 is in use | Start the API with `--port 8001` and set `VITE_API_BASE_URL=http://127.0.0.1:8001`. |
 | Login returns 404 | Run `python -m scripts.seed` from `backend/`. |
 | Demo totals look wrong | Leftover claims from earlier runs can change duplicate, split, and spend totals. Reset the database only if you own it, then seed again. |

@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import ValidationError
-from starlette.datastructures import UploadFile
 
 from app.api.deps import get_expense_audit_service
 from app.schemas.claims import (
     AuditLogEntryResponse,
-    ClaimCreateJson,
+    ClaimCreateHybrid,
     ClaimDetailResponse,
     ClaimResponse,
     ReviewRequest,
@@ -19,22 +18,18 @@ CLAIMS_OPENAPI_EXTRA = {
         "required": True,
         "content": {
             "application/json": {
-                "schema": ClaimCreateJson.model_json_schema(),
+                "schema": ClaimCreateHybrid.model_json_schema(),
                 "example": {
                     "employee_id": 102,
-                    "raw_text": "UBER TRIP #9921 - 2026-12-05 - Total INR 1,850.00",
+                    "receipt_id": 41,
+                    "merchant": "Uber",
+                    "expense_date": "2026-12-05",
+                    "amount": "1850.00",
+                    "category": "CAB_FUEL",
+                    "no_of_people": 1,
+                    "description": "Airport drop",
                 },
-            },
-            "multipart/form-data": {
-                "schema": {
-                    "type": "object",
-                    "required": ["employee_id", "receipt_file"],
-                    "properties": {
-                        "employee_id": {"type": "integer", "example": 102},
-                        "receipt_file": {"type": "string", "format": "binary"},
-                    },
-                }
-            },
+            }
         },
     }
 }
@@ -47,7 +42,7 @@ CLAIMS_OPENAPI_EXTRA = {
     openapi_extra=CLAIMS_OPENAPI_EXTRA,
     responses={
         404: {"description": "Employee not found"},
-        422: {"description": "Validation, parse, or OCR error"},
+        422: {"description": "Validation error"},
         500: {"description": "Database error"},
     },
 )
@@ -56,48 +51,19 @@ async def submit_claim(
     service: ExpenseAuditService = Depends(get_expense_audit_service),
 ) -> ClaimResponse:
     content_type = (request.headers.get("content-type") or "").lower()
-
-    if "application/json" in content_type:
-        try:
-            payload = ClaimCreateJson.model_validate(await request.json())
-        except ValidationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Invalid claim payload",
-            ) from exc
-        return service.submit_from_text(payload.employee_id, payload.raw_text)
-
-    if "multipart/form-data" in content_type:
-        form = await request.form()
-        raw_text = form.get("raw_text")
-        receipt_file = form.get("receipt_file")
-        employee_id_raw = form.get("employee_id")
-
-        has_text = isinstance(raw_text, str) and raw_text.strip() != ""
-        has_file = isinstance(receipt_file, UploadFile) and bool(receipt_file.filename)
-        if has_text and has_file:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Send either raw_text or receipt_file, not both",
-            )
-        if not has_file:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="receipt_file is required",
-            )
-        try:
-            employee_id = int(str(employee_id_raw))
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="employee_id is required",
-            ) from exc
-        return await service.submit_from_file(employee_id, receipt_file)
-
-    raise HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        detail="Content-Type must be application/json or multipart/form-data",
-    )
+    if "application/json" not in content_type:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Content-Type must be application/json",
+        )
+    try:
+        payload = ClaimCreateHybrid.model_validate(await request.json())
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Invalid claim payload",
+        ) from exc
+    return service.submit_hybrid(payload)
 
 
 @router.get(

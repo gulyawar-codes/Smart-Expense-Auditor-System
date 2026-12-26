@@ -164,12 +164,17 @@ def test_text_pdf_returns_extracted_text(tmp_path: Path) -> None:
     assert ingested.raw_text.strip()
 
 
-def test_blank_pdf_asks_client_to_paste_text(tmp_path: Path) -> None:
-    with pytest.raises(ReceiptIngestError, match="paste the receipt text instead"):
-        ingest_receipt_file(
-            _upload("scan.pdf", _blank_pdf_bytes(), "application/pdf"),
-            upload_dir=tmp_path,
-        )
+def test_blank_pdf_keeps_file_and_returns_extract_error(tmp_path: Path) -> None:
+    ingested = ingest_receipt_file(
+        _upload("scan.pdf", _blank_pdf_bytes(), "application/pdf"),
+        upload_dir=tmp_path,
+    )
+
+    stored = tmp_path / Path(ingested.receipt_path).name
+    assert stored.exists()
+    assert ingested.raw_text == ""
+    assert ingested.extract_error
+    assert "paste the receipt text instead" in ingested.extract_error
 
 
 def test_jpeg_mime_with_jpg_suffix_is_accepted(tmp_path: Path) -> None:

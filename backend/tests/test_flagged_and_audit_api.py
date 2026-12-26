@@ -67,12 +67,9 @@ def _delete_claims(claim_ids: list[int]) -> None:
 
 
 def _submit(client: TestClient, employee_id: int, raw_text: str) -> dict:
-    response = client.post(
-        "/api/claims",
-        json={"employee_id": employee_id, "raw_text": raw_text},
-    )
-    assert response.status_code == 201
-    return response.json()
+    from tests.claim_submit import submit_claim
+
+    return submit_claim(client, employee_id, raw_text)
 
 
 @pytest.fixture

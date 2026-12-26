@@ -12,6 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.domain.enums import CATEGORY_SQL_LIST
 
 
 class PolicyLimit(Base):
@@ -22,7 +23,7 @@ class PolicyLimit(Base):
             name="ck_policy_limits_grade",
         ),
         CheckConstraint(
-            "category IN ('MEAL', 'TRAVEL', 'LODGING', 'SOFTWARE', 'OTHER')",
+            f"category IN ({CATEGORY_SQL_LIST})",
             name="ck_policy_limits_category",
         ),
         CheckConstraint(

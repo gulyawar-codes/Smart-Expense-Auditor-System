@@ -84,7 +84,17 @@ async function requestJson(path, options = {}) {
   return data;
 }
 
-export async function submitClaimText(employeeId, rawText) {
+export async function parseReceiptFile(employeeId, file) {
+  const formData = new FormData();
+  formData.append("employee_id", String(employeeId));
+  formData.append("receipt_file", file);
+  return requestJson("/api/receipts/parse", {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function submitClaim(employeeId, payload) {
   return requestJson("/api/claims", {
     method: "POST",
     headers: {
@@ -92,18 +102,8 @@ export async function submitClaimText(employeeId, rawText) {
     },
     body: JSON.stringify({
       employee_id: employeeId,
-      raw_text: rawText,
+      ...payload,
     }),
-  });
-}
-
-export async function submitClaimFile(employeeId, file) {
-  const formData = new FormData();
-  formData.append("employee_id", String(employeeId));
-  formData.append("receipt_file", file);
-  return requestJson("/api/claims", {
-    method: "POST",
-    body: formData,
   });
 }
 

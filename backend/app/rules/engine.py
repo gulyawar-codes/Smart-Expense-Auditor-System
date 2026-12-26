@@ -2,6 +2,13 @@ from app.rules.base import BasePolicyRule, RuleViolation
 from app.rules.category_cap import CategoryCapRule
 from app.rules.context import RuleContext
 from app.rules.duplicate_claim import DuplicateClaimRule
+from app.rules.receipt_cross_check import (
+    AmountMismatchRule,
+    CategoryMismatchRule,
+    DateMismatchRule,
+    MerchantMismatchRule,
+    ReceiptUnverifiedRule,
+)
 from app.rules.restricted_item import RestrictedItemRule
 from app.rules.split_transaction import SplitTransactionRule
 from app.rules.weekend_spend import WeekendSpendRule
@@ -30,4 +37,9 @@ def build_default_engine() -> PolicyEngine:
     engine.register(SplitTransactionRule())
     engine.register(WeekendSpendRule())
     engine.register(RestrictedItemRule())
+    engine.register(AmountMismatchRule())
+    engine.register(DateMismatchRule())
+    engine.register(MerchantMismatchRule())
+    engine.register(CategoryMismatchRule())
+    engine.register(ReceiptUnverifiedRule())
     return engine

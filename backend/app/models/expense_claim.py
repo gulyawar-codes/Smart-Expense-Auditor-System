@@ -18,6 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.domain.enums import CATEGORY_SQL_LIST
 
 
 class ExpenseClaim(Base):
@@ -28,7 +29,11 @@ class ExpenseClaim(Base):
             name="ck_expense_claims_amount_positive",
         ),
         CheckConstraint(
-            "category IN ('MEAL', 'TRAVEL', 'LODGING', 'SOFTWARE', 'OTHER')",
+            "no_of_people >= 1",
+            name="ck_expense_claims_no_of_people_positive",
+        ),
+        CheckConstraint(
+            f"category IN ({CATEGORY_SQL_LIST})",
             name="ck_expense_claims_category",
         ),
         CheckConstraint(
@@ -39,6 +44,10 @@ class ExpenseClaim(Base):
         CheckConstraint(
             "risk_score >= 0 AND risk_score <= 100",
             name="ck_expense_claims_risk_score_range",
+        ),
+        CheckConstraint(
+            "parse_status IN ('PARSED', 'FAILED')",
+            name="ck_expense_claims_parse_status",
         ),
         Index("ix_expense_claims_receipt_hash", "receipt_hash"),
         Index("ix_expense_claims_status", "status"),
@@ -66,9 +75,31 @@ class ExpenseClaim(Base):
         server_default="INR",
     )
     category: Mapped[str] = mapped_column(String(20), nullable=False)
+    no_of_people: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    receipt_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("receipt_uploads.id"),
+        nullable=True,
+    )
     receipt_path: Mapped[str | None] = mapped_column(String(400), nullable=True)
     receipt_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    parse_status: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="PARSED",
+        server_default="PARSED",
+    )
+    parsed_merchant: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    parsed_expense_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    parsed_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    parsed_category: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     risk_score: Mapped[int] = mapped_column(
         Integer,

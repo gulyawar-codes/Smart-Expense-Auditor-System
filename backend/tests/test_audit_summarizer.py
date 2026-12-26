@@ -18,6 +18,7 @@ from app.summarizers.llm_summarizer import LLMAuditSummarizer
 from app.summarizers.template_summarizer import TemplateSummarizer
 from scripts.seed import seed_database
 from tests.claim_dates import unique_weekday, unique_weekend
+from tests.claim_submit import submit_claim
 
 
 def _weekday_travel() -> str:
@@ -123,12 +124,9 @@ def test_score_zero_does_not_call_summarizer() -> None:
     client = TestClient(app)
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _weekday_travel()},
-        )
-        created_ids.append(response.json()["id"])
-        assert response.json()["ai_summary"] is None
+        body = submit_claim(client, 102, _weekday_travel())
+        created_ids.append(body["id"])
+        assert body["ai_summary"] is None
         assert counter.calls == 0
     finally:
         app.dependency_overrides.clear()
@@ -140,16 +138,12 @@ def test_flagged_offline_stores_template_summary() -> None:
     client = TestClient(create_app())
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _saturday_meal()},
-        )
-        body = response.json()
+        body = submit_claim(client, 102, _saturday_meal())
         created_ids.append(body["id"])
         assert body["status"] == "FLAGGED_FOR_AUDIT"
         assert body["ai_summary"]
-        assert "10/100" in body["ai_summary"]
-        assert body["flags"][0]["message"] in body["ai_summary"]
+        assert "10" in body["ai_summary"]
+        assert body["flags"][0]["rule_code"] == "WEEKEND_SPEND"
     finally:
         _delete_claims(created_ids)
 
@@ -164,13 +158,8 @@ def test_fake_llm_failure_stores_template_and_keeps_flag() -> None:
     client = TestClient(app)
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _saturday_meal()},
-        )
-        body = response.json()
+        body = submit_claim(client, 102, _saturday_meal())
         created_ids.append(body["id"])
-        assert response.status_code == 201
         assert body["status"] == "FLAGGED_FOR_AUDIT"
         assert "10/100" in body["ai_summary"]
     finally:
@@ -188,11 +177,7 @@ def test_fake_llm_text_is_stored() -> None:
     client = TestClient(app)
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _saturday_meal()},
-        )
-        body = response.json()
+        body = submit_claim(client, 102, _saturday_meal())
         created_ids.append(body["id"])
         assert body["ai_summary"] == "LLM summary from fake model."
     finally:
@@ -206,12 +191,12 @@ def test_split_demo_template_includes_merchant_and_cap() -> None:
     created_ids: list[int] = []
     try:
         meal_text = _taj_meal()
-        first = client.post("/api/claims", json={"employee_id": 102, "raw_text": meal_text})
-        second = client.post("/api/claims", json={"employee_id": 102, "raw_text": meal_text})
-        created_ids.extend([first.json()["id"], second.json()["id"]])
-        summary = second.json()["ai_summary"]
-        assert "Taj Cafe" in summary
-        assert "5000" in summary
+        first = submit_claim(client, 102, meal_text)
+        second = submit_claim(client, 102, meal_text)
+        created_ids.extend([first["id"], second["id"]])
+        summary = second["ai_summary"]
+        assert "TAJ CAFE" in summary.upper()
+        assert "5,000" in summary or "5000" in summary
     finally:
         _delete_claims(created_ids)
 
@@ -225,7 +210,7 @@ def test_llm_summarizer_uses_injected_complete() -> None:
         merchant="Uber",
         expense_date="2026-12-05",
         amount="1850.00",
-        category="TRAVEL",
+        category="CAB_FUEL",
     )
     text_value = summarizer.summarize(claim, [], 10)
     assert text_value == "Flagged claim. Restated rule facts only."

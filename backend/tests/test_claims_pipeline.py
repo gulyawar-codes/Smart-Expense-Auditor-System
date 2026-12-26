@@ -16,12 +16,14 @@ from app.repositories.employee_repository import EmployeeRepository
 from app.repositories.expense_repository import ExpenseRepository
 from app.parsers.regex_parser import RegexFallbackParser
 from app.repositories.policy_repository import PolicyRepository
+from app.repositories.receipt_repository import ReceiptRepository
 from app.rules.engine import build_default_engine
 from app.scoring.risk_scorer import RiskScorer
 from app.services.expense_audit_service import ExpenseAuditService
 from app.summarizers.template_summarizer import TemplateSummarizer
 from scripts.seed import seed_database
 from tests.claim_dates import unique_weekday, unique_weekend
+from tests.claim_submit import submit_claim
 
 
 def _weekday_travel() -> str:
@@ -94,12 +96,7 @@ def test_weekday_junior_travel_auto_approves(client: TestClient) -> None:
     _require_postgres()
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _weekday_travel()},
-        )
-        assert response.status_code == 201
-        body = response.json()
+        body = submit_claim(client, 102, _weekday_travel())
         created_ids.append(body["id"])
         assert body["status"] == "AUTO_APPROVED"
         assert body["risk_score"] == 0
@@ -126,12 +123,7 @@ def test_junior_saturday_meal_is_flagged_for_weekend(client: TestClient) -> None
     _require_postgres()
     created_ids: list[int] = []
     try:
-        response = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": _saturday_meal()},
-        )
-        assert response.status_code == 201
-        body = response.json()
+        body = submit_claim(client, 102, _saturday_meal())
         created_ids.append(body["id"])
         assert body["status"] == "FLAGGED_FOR_AUDIT"
         assert body["risk_score"] == 10
@@ -146,23 +138,15 @@ def test_second_taj_cafe_meal_triggers_split(client: TestClient) -> None:
     created_ids: list[int] = []
     meal_text = _taj_meal(unique_weekday())
     try:
-        first = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": meal_text},
-        )
-        second = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": meal_text},
-        )
-        created_ids.extend([first.json()["id"], second.json()["id"]])
-        assert first.status_code == 201
-        assert second.status_code == 201
-        body = second.json()
+        first = submit_claim(client, 102, meal_text)
+        second = submit_claim(client, 102, meal_text)
+        created_ids.extend([first["id"], second["id"]])
+        body = second
         assert body["status"] == "FLAGGED_FOR_AUDIT"
         assert body["risk_score"] >= 50
         assert "SPLIT_TRANSACTION" in [flag["rule_code"] for flag in body["flags"]]
         assert body["ai_summary"]
-        assert "Taj Cafe" in body["ai_summary"]
+        assert "TAJ CAFE" in body["ai_summary"].upper()
     finally:
         _delete_claims(created_ids)
 
@@ -172,19 +156,13 @@ def test_identical_second_submit_is_duplicate(client: TestClient) -> None:
     created_ids: list[int] = []
     text_value = f"UBER TRIP #777 - {unique_weekday()} - Total INR 1,100.00"
     try:
-        first = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": text_value},
-        )
-        second = client.post(
-            "/api/claims",
-            json={"employee_id": 102, "raw_text": text_value},
-        )
-        created_ids.extend([first.json()["id"], second.json()["id"]])
-        assert first.json()["status"] == "AUTO_APPROVED"
-        assert second.json()["status"] == "FLAGGED_FOR_AUDIT"
-        assert second.json()["risk_score"] == 40
-        assert "DUPLICATE_CLAIM" in [flag["rule_code"] for flag in second.json()["flags"]]
+        first = submit_claim(client, 102, text_value)
+        second = submit_claim(client, 102, text_value)
+        created_ids.extend([first["id"], second["id"]])
+        assert first["status"] == "AUTO_APPROVED"
+        assert second["status"] == "FLAGGED_FOR_AUDIT"
+        assert second["risk_score"] == 40
+        assert "DUPLICATE_CLAIM" in [flag["rule_code"] for flag in second["flags"]]
     finally:
         _delete_claims(created_ids)
 
@@ -210,6 +188,7 @@ def test_flag_persist_failure_rolls_back_claim() -> None:
         policy_repo=PolicyRepository(session),
         audit_flag_repo=_FailingFlagRepository(session),
         audit_log_repo=AuditLogRepository(session),
+        receipt_repo=ReceiptRepository(session),
     )
     try:
         with pytest.raises(Exception):

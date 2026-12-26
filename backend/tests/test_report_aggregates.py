@@ -219,7 +219,7 @@ def _insert_report_fixture() -> None:
             merchant="Uber",
             expense_date=date(2026, 12, 5),
             amount="1200.00",
-            category="TRAVEL",
+            category="CAB_FUEL",
             status="AUTO_APPROVED",
             risk_score=0,
         )
@@ -229,7 +229,7 @@ def _insert_report_fixture() -> None:
             merchant="Taj Cafe",
             expense_date=date(2026, 12, 8),
             amount="4800.00",
-            category="MEAL",
+            category="FOOD",
             status="AUTO_APPROVED",
             risk_score=0,
         )
@@ -239,7 +239,7 @@ def _insert_report_fixture() -> None:
             merchant="Taj Cafe",
             expense_date=date(2026, 12, 8),
             amount="4800.00",
-            category="MEAL",
+            category="FOOD",
             status="REJECTED",
             risk_score=40,
             flags=[("SPLIT_TRANSACTION", "HIGH", "Split bill over meal cap")],
@@ -253,7 +253,7 @@ def _insert_report_fixture() -> None:
             merchant="City Lodge",
             expense_date=date(2026, 12, 12),
             amount="1500.00",
-            category="LODGING",
+            category="BUSINESS",
             status="FLAGGED_FOR_AUDIT",
             risk_score=30,
             flags=[("CATEGORY_CAP", "MEDIUM", "Lodging over cap")],
@@ -265,7 +265,7 @@ def _insert_report_fixture() -> None:
             merchant="Misc Store",
             expense_date=date(2026, 12, 9),
             amount="999.00",
-            category="OTHER",
+            category="MISC",
             status="REJECTED",
             risk_score=20,
             flags=[("RESTRICTED_ITEM", "HIGH", "Restricted item")],
@@ -279,7 +279,7 @@ def _insert_report_fixture() -> None:
             merchant="System Vendor",
             expense_date=date(2026, 12, 9),
             amount="100.00",
-            category="OTHER",
+            category="MISC",
             status="FLAGGED_FOR_AUDIT",
             risk_score=10,
             flags=[("WEEKEND_SPEND", "LOW", "Weekend spend")],
@@ -291,7 +291,7 @@ def _insert_report_fixture() -> None:
             merchant="Uber",
             expense_date=date(2026, 12, 6),
             amount="800.00",
-            category="TRAVEL",
+            category="CAB_FUEL",
             status="MANAGER_APPROVED",
             risk_score=25,
             flags=[("CATEGORY_CAP", "MEDIUM", "Travel over cap")],
@@ -305,7 +305,7 @@ def _insert_report_fixture() -> None:
             merchant="Uber",
             expense_date=date(2026, 1, 15),
             amount="500.00",
-            category="TRAVEL",
+            category="CAB_FUEL",
             status="AUTO_APPROVED",
             risk_score=0,
         )
@@ -359,14 +359,14 @@ def test_manager_gets_monthly_spend_grouped(client: TestClient, report_fixture) 
     response = client.get("/api/reports/monthly-spend", params={"viewer_id": 201})
     assert response.status_code == 200
     rows = response.json()["rows"]
-    travel = _spend_row(rows, "2026-12", "Sales", "TRAVEL")
-    meal = _spend_row(rows, "2026-12", "Sales", "MEAL")
-    engineering = _spend_row(rows, "2026-12", "Engineering", "TRAVEL")
-    january = _spend_row(rows, "2026-01", "Sales", "TRAVEL")
+    travel = _spend_row(rows, "2026-12", "Sales", "CAB_FUEL")
+    meal = _spend_row(rows, "2026-12", "Sales", "FOOD")
+    engineering = _spend_row(rows, "2026-12", "Engineering", "CAB_FUEL")
+    january = _spend_row(rows, "2026-01", "Sales", "CAB_FUEL")
     assert travel == {
         "month": "2026-12",
         "department": "Sales",
-        "category": "TRAVEL",
+        "category": "CAB_FUEL",
         "total_amount": "1200.00",
         "claim_count": 1,
     }
@@ -389,9 +389,9 @@ def test_rejected_and_pending_amounts_are_absent_from_spend(
     amounts = {row["total_amount"] for row in rows}
     categories = {(row["department"], row["category"], row["total_amount"]) for row in rows}
     assert "999.00" not in amounts
-    assert ("Sales", "LODGING", "1500.00") not in categories
-    assert ("Sales", "MEAL", "9600.00") not in categories
-    assert ("Finance", "OTHER", "999.00") not in categories
+    assert ("Sales", "BUSINESS", "1500.00") not in categories
+    assert ("Sales", "FOOD", "9600.00") not in categories
+    assert ("Finance", "MISC", "999.00") not in categories
 
 
 def test_month_filter_keeps_only_requested_month(
@@ -405,7 +405,7 @@ def test_month_filter_keeps_only_requested_month(
     rows = response.json()["rows"]
     assert rows
     assert all(row["month"] == "2026-12" for row in rows)
-    assert _spend_row(rows, "2026-01", "Sales", "TRAVEL") is None
+    assert _spend_row(rows, "2026-01", "Sales", "CAB_FUEL") is None
 
 
 def test_invalid_month_returns_422(client: TestClient, isolated_claim_tables) -> None:

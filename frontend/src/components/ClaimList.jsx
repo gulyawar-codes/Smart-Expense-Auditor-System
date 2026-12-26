@@ -1,3 +1,5 @@
+import { categoryLabel } from "../categories";
+
 function formatAmount(amount, currency) {
   return `${currency || "INR"} ${amount}`;
 }
@@ -37,7 +39,7 @@ export default function ClaimList({ claims, selectedId, onSelect }) {
                 <td>{claim.expense_date}</td>
                 <td>{claim.merchant}</td>
                 <td>{formatAmount(claim.amount, claim.currency)}</td>
-                <td>{claim.category}</td>
+                <td>{categoryLabel(claim.category)}</td>
                 <td>{claim.status}</td>
                 <td>{claim.risk_score}</td>
               </tr>

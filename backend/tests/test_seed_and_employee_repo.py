@@ -40,8 +40,8 @@ def test_seed_is_idempotent_and_employee_repo_lookup() -> None:
     first_counts = seed_database()
     second_counts = seed_database()
 
-    assert first_counts == (7, 15)
-    assert second_counts == (7, 15)
+    assert first_counts == (7, 18)
+    assert second_counts == (7, 18)
 
     session = SessionLocal()
     try:
@@ -62,7 +62,7 @@ def test_seed_is_idempotent_and_employee_repo_lookup() -> None:
         assert missing is None
         assert blank is None
 
-        junior_meal = policy_repo.get_limit("JUNIOR", "MEAL")
+        junior_meal = policy_repo.get_limit("JUNIOR", "FOOD")
         assert junior_meal is not None
         assert junior_meal.max_amount == Decimal("5000.00")
         assert junior_meal.allow_weekend is False

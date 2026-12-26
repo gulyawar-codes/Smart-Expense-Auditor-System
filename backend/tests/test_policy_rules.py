@@ -21,8 +21,8 @@ class FakeLimit:
 class FakePolicyStore:
     def __init__(self, limits: dict[tuple[str, str], FakeLimit] | None = None) -> None:
         self.limits = limits or {
-            ("JUNIOR", "MEAL"): FakeLimit(Decimal("5000.00"), False),
-            ("JUNIOR", "TRAVEL"): FakeLimit(Decimal("3000.00"), True),
+            ("JUNIOR", "FOOD"): FakeLimit(Decimal("5000.00"), False),
+            ("JUNIOR", "CAB_FUEL"): FakeLimit(Decimal("3000.00"), True),
         }
 
     def get_limit(self, grade: str, category: str) -> FakeLimit | None:
@@ -100,7 +100,7 @@ def _context(
     merchant: str = "Uber",
     expense_date: date = WEEKDAY,
     amount: str = "1200.00",
-    category: str = "TRAVEL",
+    category: str = "CAB_FUEL",
     raw_text: str = "UBER TRIP",
     receipt_hash: str | None = None,
     claim_id: int | None = None,
@@ -139,15 +139,29 @@ def test_clean_weekday_uber_has_no_flags() -> None:
 def test_junior_meal_over_cap_fires() -> None:
     engine = build_default_engine()
     violations = engine.run(
-        _context(merchant="Taj Cafe", amount="5000.01", category="MEAL", raw_text="TAJ CAFE")
+        _context(merchant="Taj Cafe", amount="5000.01", category="FOOD", raw_text="TAJ CAFE")
     )
     assert "CATEGORY_CAP" in _codes(violations)
+
+
+def test_shared_cab_under_per_person_cap_is_silent() -> None:
+    engine = build_default_engine()
+    violations = engine.run(
+        _context(amount="4000.00", category="CAB_FUEL")
+    )
+    # Default context has no_of_people=1, so 4000 exceeds junior cab cap.
+    assert "CATEGORY_CAP" in _codes(violations)
+
+    shared = _context(amount="4000.00", category="CAB_FUEL")
+    shared.no_of_people = 2
+    shared_violations = engine.run(shared)
+    assert "CATEGORY_CAP" not in _codes(shared_violations)
 
 
 def test_junior_meal_equal_to_cap_is_silent() -> None:
     engine = build_default_engine()
     violations = engine.run(
-        _context(merchant="Taj Cafe", amount="5000.00", category="MEAL", raw_text="TAJ CAFE")
+        _context(merchant="Taj Cafe", amount="5000.00", category="FOOD", raw_text="TAJ CAFE")
     )
     assert "CATEGORY_CAP" not in _codes(violations)
 
@@ -161,7 +175,7 @@ def test_second_identical_meal_is_duplicate() -> None:
         _context(
             merchant="Taj Cafe",
             amount="1200.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
             claims=store,
         )
@@ -178,7 +192,7 @@ def test_second_taj_cafe_meal_triggers_split() -> None:
         _context(
             merchant="Taj Cafe",
             amount="4800.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
             claims=FakeClaimStore(),
         )
@@ -187,7 +201,7 @@ def test_second_taj_cafe_meal_triggers_split() -> None:
         _context(
             merchant="Taj Cafe",
             amount="4800.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
             claims=store,
         )
@@ -203,7 +217,7 @@ def test_junior_saturday_meal_fires_weekend() -> None:
             merchant="Taj Cafe",
             expense_date=SATURDAY,
             amount="1200.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
         )
     )
@@ -213,7 +227,7 @@ def test_junior_saturday_meal_fires_weekend() -> None:
 def test_junior_saturday_travel_under_cap_skips_weekend() -> None:
     engine = build_default_engine()
     violations = engine.run(
-        _context(expense_date=SATURDAY, amount="1200.00", category="TRAVEL")
+        _context(expense_date=SATURDAY, amount="1200.00", category="CAB_FUEL")
     )
     assert "WEEKEND_SPEND" not in _codes(violations)
 
@@ -239,7 +253,7 @@ def test_merchant_match_is_case_insensitive() -> None:
         _context(
             merchant="taj cafe",
             amount="1200.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="taj cafe",
             claims=store,
         )
@@ -256,7 +270,7 @@ def test_rejected_identical_claim_is_not_duplicate() -> None:
         _context(
             merchant="Taj Cafe",
             amount="1200.00",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
             claims=store,
         )
@@ -280,7 +294,7 @@ def test_dummy_rule_registers_without_editing_existing_rules() -> None:
 def test_missing_policy_row_fires_configuration_cap() -> None:
     engine = build_default_engine()
     violations = engine.run(
-        _context(category="SOFTWARE", policy=FakePolicyStore(limits={}))
+        _context(category="TRAINING", policy=FakePolicyStore(limits={}))
     )
     cap = next(item for item in violations if item.rule_code == "CATEGORY_CAP")
     assert cap.severity == "HIGH"
@@ -294,7 +308,7 @@ def test_weekend_and_cap_both_returned() -> None:
             merchant="Taj Cafe",
             expense_date=SATURDAY,
             amount="5000.01",
-            category="MEAL",
+            category="FOOD",
             raw_text="TAJ CAFE",
         )
     )

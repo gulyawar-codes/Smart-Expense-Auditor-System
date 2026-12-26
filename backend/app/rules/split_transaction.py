@@ -33,14 +33,16 @@ class SplitTransactionRule(BasePolicyRule):
             total += context.amount
             count += 1
 
-        if count >= 2 and total > limit.max_amount:
+        people = context.no_of_people if context.no_of_people and context.no_of_people > 0 else 1
+        effective_cap = Decimal(str(limit.max_amount)) * Decimal(people)
+        if count >= 2 and total > effective_cap:
             return violation(
                 self.code,
                 Severity.HIGH,
                 (
                     f"Split transactions at {context.merchant} on "
                     f"{context.expense_date.isoformat()} sum to {total:.2f} "
-                    f"which exceeds cap {limit.max_amount:.2f}"
+                    f"which exceeds cap {effective_cap:.2f}"
                 ),
             )
         return None

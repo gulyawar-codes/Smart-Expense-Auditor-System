@@ -24,7 +24,7 @@ def _uber_receipt() -> ParsedReceipt:
         expense_date=date(2026, 12, 5),
         amount=Decimal("1850.00"),
         currency="INR",
-        category=Category.TRAVEL,
+        category=Category.CAB_FUEL,
         detected_risk_hints=[],
     )
 
@@ -73,7 +73,7 @@ def test_primary_exception_falls_back_to_regex() -> None:
 
     assert parsed.merchant == "Uber"
     assert parsed.amount == Decimal("1850.00")
-    assert parsed.category == Category.TRAVEL
+    assert parsed.category == Category.CAB_FUEL
 
 
 def test_primary_bad_json_falls_back_to_regex() -> None:
@@ -91,14 +91,14 @@ def test_primary_invalid_category_falls_back_to_regex() -> None:
         api_key="test-key",
         complete=lambda _prompt: (
             '{"merchant":"Uber","expense_date":"2026-12-05","amount":"1850.00",'
-            '"currency":"INR","category":"FOOD","detected_risk_hints":[]}'
+            '"currency":"INR","category":"MEAL","detected_risk_hints":[]}'
         ),
     )
     parser = FallbackReceiptParser(primary=llm, fallback=RegexFallbackParser())
 
     parsed = parser.parse(UBER_SAMPLE)
 
-    assert parsed.category == Category.TRAVEL
+    assert parsed.category == Category.CAB_FUEL
 
 
 def test_offline_factory_never_constructs_llm_client(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,7 +133,7 @@ def test_successful_llm_json_is_pydantic_validated() -> None:
     llm = LLMReceiptParser(
         api_key="test-key",
         complete=lambda _prompt: """```json
-{"merchant":"Uber","expense_date":"2026-12-05","amount":"1850.00","currency":"Rs","category":"travel","detected_risk_hints":[],"extra":"ignore"}
+{"merchant":"Uber","expense_date":"2026-12-05","amount":"1850.00","currency":"Rs","category":"cab_fuel","detected_risk_hints":[],"extra":"ignore"}
 ```""",
     )
 
@@ -142,7 +142,7 @@ def test_successful_llm_json_is_pydantic_validated() -> None:
     assert parsed.merchant == "Uber"
     assert parsed.amount == Decimal("1850.00")
     assert parsed.currency == "INR"
-    assert parsed.category == Category.TRAVEL
+    assert parsed.category == Category.CAB_FUEL
 
 
 def test_regex_failure_after_llm_failure_raises_parse_error() -> None:
@@ -168,7 +168,7 @@ def test_llm_parser_rejects_invalid_amount() -> None:
         api_key="test-key",
         complete=lambda _prompt: (
             '{"merchant":"Uber","expense_date":"2026-12-05","amount":-1,'
-            '"currency":"INR","category":"TRAVEL"}'
+            '"currency":"INR","category":"CAB_FUEL"}'
         ),
     )
 

@@ -23,7 +23,7 @@ class MonthlySpendResponse(BaseModel):
                     {
                         "month": "2026-12",
                         "department": "Sales",
-                        "category": "TRAVEL",
+                        "category": "CAB_FUEL",
                         "total_amount": "1200.00",
                         "claim_count": 1,
                     }

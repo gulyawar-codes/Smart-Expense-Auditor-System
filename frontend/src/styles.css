@@ -121,6 +121,12 @@ body {
   color: #6b7280;
 }
 
+.hint-inline {
+  margin: 0 0 16px;
+  font-size: 0.88rem;
+  color: #6b7280;
+}
+
 .hint code {
   background: #f3f4f6;
   padding: 2px 5px;
@@ -228,13 +234,30 @@ body {
 }
 
 .field textarea,
-.field input[type="file"] {
+.field input[type="file"],
+.field select {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid #d1d5db;
   border-radius: 8px;
   font-size: 0.95rem;
   font-family: inherit;
+}
+
+.claim-fields {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.warning-banner {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.9rem;
 }
 
 .field textarea:focus {

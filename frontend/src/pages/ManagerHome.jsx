@@ -6,9 +6,9 @@ import {
   getAuditLog,
   getClaim,
   listFlaggedClaims,
+  parseReceiptFile,
   reviewClaim,
-  submitClaimFile,
-  submitClaimText,
+  submitClaim,
 } from "../api/client";
 import { clearSession, loadSession } from "../auth/session";
 import AuditLog from "../components/AuditLog";
@@ -85,6 +85,9 @@ export default function ManagerHome() {
   const [reviewError, setReviewError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [submitResult, setSubmitResult] = useState(null);
+  const [parseWarning, setParseWarning] = useState("");
+  const [receiptId, setReceiptId] = useState(null);
+  const [isParsing, setIsParsing] = useState(false);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [isAuditLoading, setIsAuditLoading] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
@@ -151,26 +154,35 @@ export default function ManagerHome() {
     }
   }
 
-  async function handleSubmitText(rawText) {
-    setIsSubmitting(true);
+  async function handleParseResult(loader) {
+    setIsParsing(true);
     setSubmitError("");
+    setParseWarning("");
     try {
-      const created = await submitClaimText(user.id, rawText);
-      await handleSubmitCreated(created);
-      return true;
+      const parsed = await loader();
+      setReceiptId(parsed.receipt_id);
+      setParseWarning(parsed.warning || "");
+      return parsed;
     } catch (err) {
+      setReceiptId(null);
       setSubmitError(submitErrorMessage(err));
-      return false;
+      return null;
     } finally {
-      setIsSubmitting(false);
+      setIsParsing(false);
     }
   }
 
-  async function handleSubmitFile(file) {
+  async function handleParseFile(file) {
+    return handleParseResult(() => parseReceiptFile(user.id, file));
+  }
+
+  async function handleSubmitClaim(payload) {
     setIsSubmitting(true);
     setSubmitError("");
     try {
-      const created = await submitClaimFile(user.id, file);
+      const created = await submitClaim(user.id, payload);
+      setReceiptId(null);
+      setParseWarning("");
       await handleSubmitCreated(created);
       return true;
     } catch (err) {
@@ -243,8 +255,11 @@ export default function ManagerHome() {
 
         <ClaimSubmitForm
           isSubmitting={isSubmitting}
-          onSubmitText={handleSubmitText}
-          onSubmitFile={handleSubmitFile}
+          isParsing={isParsing}
+          parseWarning={parseWarning}
+          receiptId={receiptId}
+          onParseFile={handleParseFile}
+          onSubmitClaim={handleSubmitClaim}
         />
         <FlaggedQueue claims={claims} selectedId={selectedId} onSelect={loadSelectedClaim} />
         <ClaimDetail claim={detail} isLoading={isDetailLoading} error={detailError} />
